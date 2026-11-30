@@ -34,6 +34,11 @@ def sh(cmd, **kw):
 
 def build(src, name, work):
     """src -> work/NAME.xmit, or an error message"""
+    if src.endswith('.xmit'):
+        # a module linked elsewhere: its member is its file's name
+        import shutil
+        shutil.copy(src, os.path.join(work, name + '.xmit'))
+        return None
     if src.endswith('.c'):
         r = sh(['cc370', '-O1', '-o', name, os.path.abspath(src),
                 '-Wl,--sparse-text', '-flinker-output=xmit'], cwd=work)

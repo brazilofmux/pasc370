@@ -462,9 +462,10 @@ double p7_sqrt(double x)
     return sqrt(x);
 }
 
-/* arctan.  libc370's atan does not come back for some arguments outside
-   0..1 (-734.2 recurses until the C stack is gone), so the argument is
-   reduced here and atan sees only 0..1 */
+/* arctan.  libc370 before 2.29 had an atan that did not come back for
+   some negative arguments (mvslovers/libc370#675: -734.2 recursed until
+   the C stack was gone); the argument is reduced here so that atan sees
+   only 0..1, whichever libc370 is linked */
 double p7_atan(double x)
 {
     static const double halfpi = 1.57079632679489661923;
@@ -707,8 +708,11 @@ int p7_rdi(p7file *f)
     return neg ? (int)(0u - v) : (int)v;
 }
 
-/* read a real: the digits gathered, then converted exactly
-   (p7dtoa.c), as the compiler converts a real constant */
+/* read a real: the digits gathered, then converted exactly and rounded
+   to nearest (p7dtoa.c), as the compiler converts a real constant, so
+   that reading 0.1 gives what the literal 0.1 does.  libc370's strtod
+   truncates, as HFP arithmetic does (its FLT_ROUNDS is 0), and before
+   2.29 lost positive exponents */
 double p7_rdr(p7file *f)
 {
     char dig[400];
