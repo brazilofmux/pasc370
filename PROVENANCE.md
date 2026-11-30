@@ -2,7 +2,7 @@
 
 The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
 SLOW-32 tree (`pascal/` in brazilofmux/slow-32), taken at commit
-`ade70ad6` on 2026-11-29. It is a copy, not a submodule: the S/370 port
+`46e055e2` on 2026-11-29. It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
 fixed point keeps both sides honest), and pulled here by hand; each pull
@@ -19,12 +19,12 @@ updates the commit and the table below.
 
 ## Checking a copy
 
-The copied files are byte-identical to their originals at `ade70ad6`.
+The copied files are byte-identical to their originals at `46e055e2`.
 Their SHA-256 at the copy:
 
 ```
 ec37e68bc5dc07d2e53d3fe32c0d86ecef7167bcee8d8b05f363ccfe674051e9  src/head.pas
-23698701cb794d00f4db56f24a41495792b59cf1e10b00c880b69a0ff85034d9  src/parse.pas
+049c65b16314c9b9e10da2984ad43124a317faea2911549c24ea096776a06b2b  src/parse.pas
 7c98e5c66e819e5f2929ec9c244ca459d4ac5f3e493219d706d0a076373a8f10  src/scan.pas
 7c918f01299501849e7f6a670cb7708feeeffb193094b0d6d2f03741d2a45f10  src/types.pas
 cb7918db9b1a2cc100374b2b71512df680d991d4e448d78aa4dc46262bc6f18e  src/vars.pas

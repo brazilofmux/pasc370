@@ -495,10 +495,11 @@ begin
    savend := realnd;
    for i := 1 to realnd do save[i] := realdig[i];
    neg := v < 0;
+   v := abs(v);
    k := 0;
    repeat
       k := k + 1;
-      tmp[k] := abs(v mod 10);
+      tmp[k] := v mod 10;
       v := v div 10
    until v = 0;
    realnd := k;
@@ -508,9 +509,12 @@ begin
    for i := 1 to savend do realdig[i] := save[i]
 end;
 
-{ the EBCDIC code (code page 037) of host character c: through a table
-  made from the host's own characters, so the same source gives the same
-  codes on an ASCII host and on MVS }
+{ the EBCDIC code of host character c: through a table made from the
+  host's own characters, so the same source gives the same codes on an
+  ASCII host and on MVS.  The codes are the ones Hercules' default code
+  page gives the card reader and the printers, which is how source and
+  output cross between a host and TK5: code page 1047's, but for the
+  vertical bar, X'6A' }
 procedure initebc;
 var
    s: packed array [1..95] of char;
@@ -533,10 +537,10 @@ begin
    code[27] := 122; code[28] := 94; code[29] := 76; code[30] := 126;
    code[31] := 110; code[32] := 111; code[33] := 124;
    run(34, 9, 193); run(43, 9, 209); run(52, 8, 226);
-   code[60] := 186; code[61] := 224; code[62] := 187; code[63] := 176;
+   code[60] := 173; code[61] := 224; code[62] := 189; code[63] := 95;
    code[64] := 109; code[65] := 121;
    run(66, 9, 129); run(75, 9, 145); run(84, 8, 162);
-   code[92] := 192; code[93] := 79; code[94] := 208; code[95] := 161;
+   code[92] := 192; code[93] := 106; code[94] := 208; code[95] := 161;
    for c := chr(0) to chr(255) do ebc[c] := ord(c);
    for i := 1 to 95 do ebc[s[i]] := code[i]
 end;
@@ -969,14 +973,14 @@ begin
       if op = sdiv then begin
          rr('LTR     ', y.r, y.r);
          gerrunless(7, 3);
-         rr('LR      ', 1, x.r);
+         rr('LR      ', 0, x.r);
          sh('SRDA    ', 0, 32);
          rr('DR      ', 0, y.r);
          rr('LR      ', x.r, 1)
       end else if op = smod then begin
          rr('LTR     ', y.r, y.r);
          gerrunless(2, 2);
-         rr('LR      ', 1, x.r);
+         rr('LR      ', 0, x.r);
          sh('SRDA    ', 0, 32);
          rr('DR      ', 0, y.r);
          rr('LTR     ', 0, 0);
@@ -1380,6 +1384,7 @@ begin
    writeln(obj);
    wop('DROP    ');
    writeln(obj, '12,11');
+   writeln(obj, '* size ', pc:1);
    if pc > maxcode then error(103)
 end;
 
@@ -1400,7 +1405,6 @@ procedure gmainentry(inlab, outlab: integer);
 var
    f: integer;
 begin
-   mainlab := gnewlabel;
    curbase := mainlab;
    inmain := true;
    pc := 0;
@@ -1544,6 +1548,7 @@ begin
    curdyn := 0;
    inmain := false;
    globsize := 0;
+   mainlab := gnewlabel;
    writeln(obj, '* pasc370: ISO 7185 Pascal for S/370');
    writeln(obj, 'PASCODE  CSECT');
    writeln(obj, '         ENTRY P7@GO');
@@ -1968,7 +1973,9 @@ begin
    rr('LR      ', 14, e.r);
    rf('N       ', 14, 7);
    rx('LA      ', 15, 128, 0, 0);
-   rx('SRL     ', 15, 0, 0, 14);
+   wop('SRL     ');
+   writeln(obj, '15,0(14)');
+   pc := pc + 4;
    rx('STC     ', 15, cscr, 0, 13);
    ss('OC      ', 0, 1, 1, cscr, 13);
    freereg(e.r)
@@ -2050,7 +2057,9 @@ begin
    rx('IC      ', 0, d, 1, b);
    rr('LR      ', 14, x.r);
    rf('N       ', 14, 7);
-   rx('SLL     ', 0, 24, 0, 14);
+   wop('SLL     ');
+   writeln(obj, '0,24(14)');
+   pc := pc + 4;
    sh('SRL     ', 0, 31);
    gjump(le);
    glabel(lz);

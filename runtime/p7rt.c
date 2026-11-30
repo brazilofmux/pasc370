@@ -42,15 +42,27 @@ typedef struct p7file {
     int eoln;       /* text, filled: f^ is the space standing for a line end */
     int last;       /* text: the last character read was a line end (or none was);
                        writing: f^ has been given a value since the last put */
+    int col;        /* text, writing: characters on the line so far */
     char dd[8];     /* the DD name it is bound to, blank-padded, or zeros */
-    int spare;
+    char *lbuf;     /* text, reading: the line, its trailing blanks dropped */
+    int lpos;       /*   the next character's place in it; llen: its line end */
+    int llen;
+    int lcap;       /*   lbuf's size */
+    char *mbuf;     /* a temporary file (no DD name): its bytes, in storage */
+    int mlen;       /*   how many */
+    int mcap;       /*   mbuf's size */
+    int mpos;       /*   the next to read */
+    int mem;        /* this is a temporary file */
     unsigned char buf[4];
 } p7file;
+
+#define HDR 80          /* the bytes before f^: filehdr in src/s370/const.pas */
 
 /* a text file's f^ is a char, a word: its value in the last byte */
 #define CH(f) ((f)->buf[3])
 
 void p7_err(int code, int line);
+static void memput(struct p7file *f, const char *s, int n);
 
 extern void p7errs(void) __asm__("P7ERRS");
 extern void p7stkov(void) __asm__("P7STKOV");
@@ -124,13 +136,17 @@ void p7_fcls(p7file *f)
 {
     if (f->fp && f->fp != stdin && f->fp != stdout)
         fclose(f->fp);
+    if (f->lbuf)
+        free(f->lbuf);
+    if (f->mbuf)
+        free(f->mbuf);
     forget(f);
-    memset(f, 0, 40);
+    memset(f, 0, HDR);
 }
 
 void p7_finit(p7file *f)
 {
-    memset(f, 0, 40);
+    memset(f, 0, HDR);
 }
 
 void p7_done(void)
@@ -146,10 +162,76 @@ static void wfile(p7file *f, int line)
         p7_err(13, line);
 }
 
-static void pad(int n, FILE *fp)
+/* A temporary file -- a file variable no program parameter names -- is
+   kept in storage: ISO 7185 leaves where to the implementation, and a
+   data set would need space allocated and its records padded. */
+static void memput(p7file *f, const char *s, int n)
+{
+    if (f->mlen + n > f->mcap) {
+        while (f->mlen + n > f->mcap)
+            f->mcap = f->mcap ? 2 * f->mcap : 1024;
+        f->mbuf = realloc(f->mbuf, (size_t)f->mcap);
+        if (!f->mbuf)
+            p7_err(9, 0);
+    }
+    memcpy(f->mbuf + f->mlen, s, (size_t)n);
+    f->mlen += n;
+}
+
+static void fputc_(int c, p7file *f)
+{
+    char ch = (char)c;
+    if (f->mem) memput(f, &ch, 1);
+    else putc(c, f->fp);
+}
+
+static void fwrite_(const void *s, int n, p7file *f)
+{
+    if (f->mem) memput(f, s, n);
+    else fwrite(s, 1, (size_t)n, f->fp);
+}
+
+static int fgetc_(p7file *f)
+{
+    if (f->mem)
+        return f->mpos < f->mlen ? (unsigned char)f->mbuf[f->mpos++] : EOF;
+    return getc(f->fp);
+}
+
+/* n bytes into s, or 0 if there are not n */
+static int fread_(void *s, int n, p7file *f)
+{
+    if (f->mem) {
+        if (f->mpos + n > f->mlen)
+            return 0;
+        memcpy(s, f->mbuf + f->mpos, (size_t)n);
+        f->mpos += n;
+        return 1;
+    }
+    return fread(s, 1, (size_t)n, f->fp) == (size_t)n;
+}
+
+/* every character of a text file's line goes through here, so that an
+   empty line can be given a blank: a variable-length record cannot be
+   empty, and libc370 drops an empty line */
+static void outc(int c, p7file *f)
+{
+    fputc_(c, f);
+    f->col++;
+}
+
+static void outn(const char *s, int n, p7file *f)
+{
+    if (n > 0) {
+        fwrite_(s, n, f);
+        f->col += n;
+    }
+}
+
+static void pad(int n, p7file *f)
 {
     while (n-- > 0)
-        putc(' ', fp);
+        outc(' ', f);
 }
 
 static void width(int w)
@@ -171,17 +253,17 @@ void p7_wri(int v, int w, p7file *f)
     } while (u);
     if (v < 0)
         buf[n++] = '-';
-    pad(w - n, f->fp);
+    pad(w - n, f);
     while (n > 0)
-        putc(buf[--n], f->fp);
+        outc(buf[--n], f);
 }
 
 void p7_wrc(int c, int w, p7file *f)
 {
     wfile(f, 0);
     width(w);
-    pad(w - 1, f->fp);
-    putc(c, f->fp);
+    pad(w - 1, f);
+    outc(c, f);
 }
 
 void p7_wrs(const char *s, int n, int w, p7file *f)
@@ -190,9 +272,8 @@ void p7_wrs(const char *s, int n, int w, p7file *f)
     width(w);
     if (w < n)
         n = w;
-    pad(w - n, f->fp);
-    if (n > 0)
-        fwrite(s, 1, (size_t)n, f->fp);
+    pad(w - n, f);
+    outn(s, n, f);
 }
 
 void p7_wrb(int b, int w, p7file *f)
@@ -203,13 +284,16 @@ void p7_wrb(int b, int w, p7file *f)
 void p7_wln(p7file *f)
 {
     wfile(f, 0);
-    putc('\n', f->fp);
+    if (f->col == 0)
+        fputc_(' ', f);
+    fputc_('\n', f);
+    f->col = 0;
 }
 
 void p7_page(p7file *f)
 {
     wfile(f, 0);
-    putc('\f', f->fp);
+    fputc_('\f', f);
 }
 
 void p7_err(int code, int line)
@@ -245,9 +329,6 @@ void p7_err(int code, int line)
     fflush(stdout);
     fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
             code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
-    printf("\npasc370: run-time error at line %d: %s\n", line,
-            code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
-    fflush(stdout);
     exit(12);
 }
 
@@ -318,8 +399,8 @@ void p7_wrr(double x, int w, int d, p7file *f)
         n = sprintf(buf, "%.*f", d, x);
     }
     wfile(f, 0);
-    pad(w - n, f->fp);
-    fwrite(buf, 1, (size_t)n, f->fp);
+    pad(w - n, f);
+    outn(buf, n, f);
 }
 
 int p7_round(double x)
@@ -370,19 +451,16 @@ static void openf(p7file *f, int size, int text, int writing)
             name[3 + i] = f->dd[i];
         name[3 + i] = 0;
         f->fp = fopen(name, writing ? (text ? "w" : "wb") : (text ? "r" : "rb"));
-    } else if (!f->fp) {
-        if (!writing)
-            p7_err(24, 0);
-        f->fp = tmpfile();
-    } else if (writing) {
-        fclose(f->fp);
-        f->fp = tmpfile();
+        if (!f->fp)
+            p7_err(16, 0);
     } else {
-        fflush(f->fp);
-        rewind(f->fp);
+        if (!writing && !f->mem)
+            p7_err(24, 0);
+        f->mem = 1;
+        if (writing)
+            f->mlen = 0;
+        f->mpos = 0;
     }
-    if (!f->fp)
-        p7_err(16, 0);
     forget(f);
     if (nopen < 256)
         open_files[nopen++] = f;
@@ -404,35 +482,62 @@ void p7_rwrt(p7file *f, int size, int text)
     openf(f, size, text, 1);
 }
 
+/* the next line of text file f into f->lbuf; 0 at the end of the file.
+   Records on MVS are padded with blanks: a line's trailing blanks are not
+   part of it.  A last line without a line end reads as if it had one. */
+static int nextline(p7file *f)
+{
+    int c, n = 0;
+    c = fgetc_(f);
+    if (c == EOF)
+        return 0;
+    while (c != EOF && c != '\n') {
+        if (n >= f->lcap) {
+            f->lcap = f->lcap ? 2 * f->lcap : 256;
+            f->lbuf = realloc(f->lbuf, (size_t)f->lcap);
+            if (!f->lbuf)
+                p7_err(9, 0);
+        }
+        f->lbuf[n++] = (char)c;
+        c = fgetc_(f);
+    }
+    while (n > 0 && f->lbuf[n - 1] == ' ')
+        n--;
+    f->llen = n;
+    f->lpos = 0;
+    return 1;
+}
+
+/* fill f^ if it is not */
 static void fill(p7file *f)
 {
-    int c;
     if (f->mode != 1)
         p7_err(14, 0);
     if (f->state != 0)
         return;
     if (!f->text) {
-        if (fread(f->buf, 1, (size_t)f->size, f->fp) == (size_t)f->size)
+        if (fread_(f->buf, f->size, f))
             f->state = 1;
         else
             f->state = 2;
         return;
     }
-    c = getc(f->fp);
-    if (c == EOF) {
-        if (!f->last) {
-            CH(f) = ' ';
-            f->eoln = 1;
-            f->last = 1;
-            f->state = 1;
-        } else
+    if (f->last) {
+        if (!nextline(f)) {
             f->state = 2;
-        return;
+            return;
+        }
+        f->last = 0;
     }
-    f->last = c == '\n';
-    f->eoln = f->last;
     f->buf[0] = f->buf[1] = f->buf[2] = 0;
-    CH(f) = (unsigned char)(f->last ? ' ' : c);
+    if (f->lpos < f->llen) {
+        CH(f) = (unsigned char)f->lbuf[f->lpos++];
+        f->eoln = 0;
+    } else {
+        CH(f) = ' ';
+        f->eoln = 1;
+        f->last = 1;
+    }
     f->state = 1;
 }
 
@@ -474,10 +579,12 @@ void p7_put(p7file *f)
     wfile(f, 0);
     if (!f->last)
         p7_err(21, 0);
-    if (f->text)
-        putc(CH(f), f->fp);
+    if (f->text) {
+        if (CH(f) == '\n') f->col = 0; else f->col++;
+        fputc_(CH(f), f);
+    }
     else
-        fwrite(f->buf, 1, (size_t)f->size, f->fp);
+        fwrite_(f->buf, f->size, f);
     f->last = 0;
 }
 

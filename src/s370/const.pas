@@ -15,10 +15,10 @@
    cstkov = 156;       { CSAVE: the stack-overflow stub's address }
    cscr = 160;         { CSAVE: 32 bytes of scratch, for sets }
    csavesz = 256;      { CSAVE's size }
-   maxcode = 8000;     { bytes a routine may take: two code bases, 8K }
+   maxcode = 800000;     { bytes a routine may take: two code bases, 8K }
    { storage the target decides; the front end lays out types with these }
    scalarsize = 4;     { integer, boolean, char, enumeration, subrange, pointer }
    realsize = 8;       { real: hexadecimal floating point, long }
    setsize = 32;       { a set: 256 bits }
-   filehdr = 40;       { a file variable's run-time state, before its buffer }
+   filehdr = 80;       { a file variable's run-time state, before its buffer }
    bnmax = 200;        { a big number's digits, base 32768: 3000 bits }

@@ -1,0 +1,71 @@
+#!/bin/bash
+# run-tests.sh [NAME ...] -- every tests/*/NAME.pas through pasc370, run on
+# MVS (bench/run370.py, through tk5-run), its output held to NAME.exp.
+# NAME.exp ends with "exit N": 0 for a clean end, 2 for a run-time error
+# (the step's condition code 12 on MVS).  A test that must not compile has
+# a NAME.err holding the message, and is only compiled.
+# A NAME.exp370 beside NAME.exp is MVS's own answer, where EBCDIC or hex
+# floating point make a legitimate difference; it wins.  So does a
+# NAME.err370: a program S/370 must refuse (a real constant past hex
+# floating point's range, for one).
+set -uo pipefail
+T="$(cd "$(dirname "$0")" && pwd)"
+P="$(dirname "$T")"
+"$P/build.sh" || exit 1
+make -s -C "$P" runtime || exit 1
+OUT="$P/out/tests"
+rm -rf "$OUT"; mkdir -p "$OUT"
+pass=0; fail=0
+run=()
+for src in "$T"/*/*.pas; do
+    n="$(basename "${src%.pas}")"
+    if [ $# -gt 0 ]; then
+        hit=0; for a in "$@"; do [ "$a" = "$n" ] && hit=1; done
+        [ $hit = 1 ] || continue
+    fi
+    d="$(dirname "$src")"
+    err="$d/$n.err"; [ -f "$d/$n.err370" ] && err="$d/$n.err370"
+    if [ -f "$err" ]; then
+        "$P/out/pasc370" "$src" "$OUT/$n.asm" > "$OUT/$n.msg" 2>&1
+        if grep -qF -- "$(cat "$err")" "$OUT/$n.msg" &&
+           [ "$(tail -1 "$OUT/$n.asm")" != "* pasc370: 0 errors" ]; then
+            pass=$((pass + 1))
+        else
+            echo "FAIL $n: wanted the message: $(cat "$err")"; cat "$OUT/$n.msg"
+            fail=$((fail + 1))
+        fi
+        continue
+    fi
+    arg="$src"; [ -f "$d/$n.inp" ] && arg="$src:$d/$n.inp"
+    run+=("$arg")
+done
+# 7 steps a program; a job takes 255
+i=0
+while [ $i -lt ${#run[@]} ]; do
+    python3 -I "$P/bench/run370.py" --out "$OUT" "${run[@]:$i:30}" > "$OUT/batch$i.log" 2>&1
+    mv "$OUT/job.out" "$OUT/batch$i.job" 2>/dev/null
+    i=$((i + 30))
+done
+for arg in "${run[@]}"; do
+    src="${arg%%:*}"; n="$(basename "${src%.pas}")"; d="$(dirname "$src")"
+    N="$(echo "$n" | tr a-z A-Z | tr -cd 'A-Z0-9' | cut -c1-8)"
+    exp="$d/$n.exp"; [ -f "$d/$n.exp370" ] && exp="$d/$n.exp370"
+    rc="$(cat "$OUT/$N.rc" 2>/dev/null)"
+    case "$rc" in
+        "cond 0000") code=0 ;;
+        "cond 0012") code=2 ;;
+        *) code="($rc)" ;;
+    esac
+    { cat "$OUT/$N.out" 2>/dev/null; echo "exit $code"; } > "$OUT/$n.got"
+    # the printer path drops trailing blanks: compare without them
+    sed 's/ *$//' "$exp" > "$OUT/$n.want"
+    sed -i '' 's/ *$//' "$OUT/$n.got"
+    if cmp -s "$OUT/$n.want" "$OUT/$n.got"; then
+        pass=$((pass + 1))
+    else
+        echo "FAIL $n"; diff "$OUT/$n.want" "$OUT/$n.got" | head -10
+        fail=$((fail + 1))
+    fi
+done
+echo "$pass passed, $fail failed"
+[ $fail = 0 ]

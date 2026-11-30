@@ -16,7 +16,7 @@ DIR/NAME.out (default bench/out), the step's completion in DIR/NAME.rc
 The runner is tk5-run (or RUNNER): it submits a deck and returns its
 MSGCLASS=Z output.
 """
-import os, re, subprocess, sys
+import os, re, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER = os.environ.get('RUNNER', 'tk5-run')
@@ -31,6 +31,11 @@ def sh(cmd, **kw):
 
 def build(src, name, work):
     """src -> work/NAME.xmit, or an error message"""
+    if src.endswith('.c'):
+        r = sh(['cc370', '-O1', '-o', name, os.path.abspath(src),
+                '-Wl,--sparse-text', '-flinker-output=xmit'], cwd=work)
+        if r.returncode != 0: return 'cc370: ' + r.stdout + r.stderr
+        return None
     asm = os.path.join(work, name + '.asm')
     r = sh([os.path.join(ROOT, 'out', 'pasc370'), src, asm])
     if r.returncode != 0 or not os.path.exists(asm):
@@ -48,6 +53,42 @@ def build(src, name, work):
     if r.returncode != 0 or not os.path.exists(os.path.join(work, name + '.xmit')):
         return 'link: ' + r.stdout[-2000:] + r.stderr[-2000:]
     return None
+
+PRT = os.path.expanduser(os.environ.get('TK5_PRT', '~/tk5/prt/prt00f.txt'))
+
+def run_deck(deck, out):
+    """Submit through the runner; then, since JES2 may still be printing
+    the steps' output when the runner returns, wait for the printer file
+    to be still and take everything from the job's first line through
+    its last END JOB trailer (fort370's bench/ship.py does the same)."""
+    r = sh([RUNNER, deck, out])
+    if r.returncode != 0:
+        sys.exit(f'{RUNNER} failed: {r.stderr[-400:]}')
+    text = open(out, 'rb').read()
+    m = re.search(rb'JOB (\d+)', text)
+    if not m or not os.path.exists(PRT): return
+    job = m.group(1)
+    head = text[:200].split(b'\n')[0]
+    trailer = re.compile(rb'\*\*\*\*Z\s+END\s+JOB\s+' + job + rb'\s')
+    deadline = time.time() + 300
+    last = -1
+    still = 0
+    while time.time() < deadline:
+        size = os.path.getsize(PRT)
+        if size == last: still += 1
+        else: still = 0; last = size
+        if still >= 3:
+            prt = open(PRT, 'rb').read()
+            start = prt.rfind(head)
+            if start >= 0:
+                tail = prt[start:]
+                ends = [mm.end() for mm in trailer.finditer(tail)]
+                if ends:
+                    e = ends[-1]
+                    nl = tail.find(b'\n', e)
+                    open(out, 'wb').write(tail[:nl + 1 if nl >= 0 else len(tail)])
+                    return
+        time.sleep(2)
 
 def hex_cards(data):
     h = data.hex().upper()
@@ -129,17 +170,15 @@ def main():
     deck = os.path.join(out, 'job.jcl')
     open(deck, 'w').write(jcl)
     joblist = os.path.join(out, 'job.out')
-    r = sh([RUNNER, deck, joblist])
-    if r.returncode != 0:
-        sys.exit(f'{RUNNER} failed: {r.stderr[-400:]}')
+    run_deck(deck, joblist)
     text = open(joblist, 'rb').read().decode('latin-1')
     fails = 0
     for k, name, inp in jobs:
-        m = re.search(rf'{MARK} BEGIN {name}\s*\n(.*?)\n[^\n]*{MARK} END {name}', text, re.S)
+        m = re.search(rf'{MARK} BEGIN {name} *\r?\n(.*?)\n?[^\n]*{MARK} END {name}', text, re.S)
         body = m.group(1) if m else ''
         # drop the printer's form feeds and carriage control remnants
-        body = '\n'.join(l.rstrip() for l in body.replace('\f', '').split('\n'))
-        open(os.path.join(out, name + '.out'), 'w').write(body + '\n' if m else '')
+        body = '\n'.join(l.rstrip('\r') for l in body.replace('\f', '').split('\n'))
+        open(os.path.join(out, name + '.out'), 'w').write(body + '\n' if m and body else '')
         cc = re.search(rf'IEF142I PASC370\s+GO{k}\s+-\s+STEP WAS EXECUTED - COND CODE (\d+)', text)
         ab = re.search(rf'PASC370\s+GO{k}\s+-\s+ABEND (\S+)', text) or \
              re.search(rf'IEF450I PASC370 GO{k} - ABEND (\S+)', text)
