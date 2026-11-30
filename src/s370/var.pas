@@ -10,7 +10,11 @@
    pc: integer;        { bytes of code in this routine, for its size }
    depth: integer;     { bytes pushed on the stack since the statement
                          began }
-   curframe: integer;  { the frame size of the block being compiled }
+   curlow: integer;    { the lowest offset of the block's locals,
+                         a multiple of 8; homes past nhome go below }
+   maxrh: integer;     { the most slots the block has had in use }
+   curlab: integer;    { the block's label: Q<curlab> EQU is R10's
+                         displacement of the frame's bottom }
    curdyn: integer;    { the frame word holding the stack pointer after
                          value conformant arrays were copied, or 0 }
    curbase: integer;   { the label the code bases of this routine point

@@ -584,8 +584,17 @@ end;
 
 { the frame displacement of slot i's home }
 function homed(i: integer): integer;
+var
+   d: integer;
 begin
-   homed := bias + offspill - 8 * i
+   if i < nhome then d := bias + offspill - 8 * i
+   else d := bias + curlow - 8 * (i - nhome + 1);
+   if d < 0 then begin
+      { the locals take R10's reach: no room for a deeper home }
+      error(37);
+      d := 0
+   end;
+   homed := d
 end;
 
 { the slot holding general (or floating) number j }
@@ -625,6 +634,7 @@ begin
    slotf[rh] := false;
    slotj[rh] := ng;
    rh := rh + 1;
+   if rh > maxrh then maxrh := rh;
    ng := ng + 1;
    getreg := physg(ng - 1)
 end;
@@ -637,6 +647,7 @@ begin
    slotf[rh] := true;
    slotj[rh] := nf;
    rh := rh + 1;
+   if rh > maxrh then maxrh := rh;
    nf := nf + 1;
    getpair := physf(nf - 1)
 end;
@@ -1558,7 +1569,7 @@ end;
 { the first free frame offset below the header and the slots' homes }
 function gframestart(nw: integer): integer;
 begin
-   gframestart := offspill - 8 * maxslot
+   gframestart := offspill - 8 * nhome
 end;
 
 function gparword(var k: integer; words: integer;
@@ -1579,22 +1590,28 @@ begin
 end;
 
 { the stack pointer: f bytes below the frame's top }
-procedure gsetsp(f: integer);
+{ R9 := the bottom of block lab's frame, less depth; low is the
+  block's lowest local.  The frame's size waits on its deepest
+  expression, so it is Q<lab>, an EQU after the block's code }
+procedure gsetsp(lab, low, depth: integer);
 begin
-   if bias - f >= 0 then rx('LA      ', 9, bias - f, 0, 10)
-   else begin
-      rr('LR      ', 9, 10);
-      rf('S       ', 9, f - bias)
+   if bias + low - 8 * (maxslot - nhome) - depth >= 0 then begin
+      wop('LA      ');
+      writeln(cod, '9,Q', lab:1, '-', depth:1, '(10)');
+      pc := pc + 4
+   end else begin
+      wop('L       ');
+      writeln(cod, '9,=A(Q', lab:1, '-', depth:1, ')');
+      pc := pc + 8;
+      rr('AR      ', 9, 10)
    end
 end;
 
 procedure gprocentry(s, lab, nw, lowest: integer);
-var
-   f: integer;
 begin
-   f := -lowest;
-   f := (f + 7) div 8 * 8;
-   curframe := f;
+   curlow := -((-lowest + 7) div 8 * 8);
+   maxrh := 0;
+   curlab := lab;
    curdyn := 0;
    curbase := lab;
    pc := 0;
@@ -1609,7 +1626,7 @@ begin
    rx('ST      ', 1, bias - 20, 0, 10);
    rx('ST      ', 0, bias + offsl, 0, 10);
    gbases('P', lab);
-   gsetsp(f);
+   gsetsp(lab, curlow, 0);
    rx('CL      ', 9, climit, 0, 13);
    nobrk := true;
    wop('BC      ');
@@ -1622,7 +1639,14 @@ end;
 
 { the end of a routine: its literals, and its size checked }
 procedure gendroutine;
+var
+   n: integer;
 begin
+   n := maxrh - nhome;
+   if n < 0 then n := 0;
+   write(cod, 'Q', curlab:1);
+   write(cod, ' ': 8 - ndigits(curlab));
+   writeln(cod, 'EQU   ', bias + curlow - 8 * n:1);
    writeln(cod, '         LTORG');
    wps('DROP    ');
    writeln(cod, '12,11');
@@ -1643,8 +1667,6 @@ end;
   It takes a save area from the C stack as CSAVE, and p7_init gives it
   the Pascal stack }
 procedure gmainentry(inlab, outlab: integer);
-var
-   f: integer;
 begin
    curbase := mainlab;
    inmain := true;
@@ -1685,10 +1707,11 @@ begin
    rr('LR      ', 9, 15);
    rr('LR      ', 10, 9);
    rx('S       ', 10, cbias, 0, 13);
-   f := -gframestart(0);
-   curframe := f;
+   curlow := gframestart(0);
+   maxrh := 0;
+   curlab := mainlab;
    curdyn := 0;
-   gsetsp(f)
+   gsetsp(mainlab, curlow, 0)
 end;
 
 procedure gmainexit;
@@ -2688,9 +2711,9 @@ begin
    rr('LR      ', 12, 15);
    rx('LA      ', 11, 2048, 0, 12);
    rx('LA      ', 11, 2048, 0, 11);
-   if tlev = 0 then gsetsp(-gframestart(0))
+   if tlev = 0 then gsetsp(mainlab, gframestart(0), 0)
    else if dyn <> 0 then frx('L       ', 9, dyn)
-   else gsetsp((-low + 7) div 8 * 8);
+   else gsetsp(syms[active[tlev]].adr, -((-low + 7) div 8 * 8), 0);
    rr('BCR     ', 15, 14)
 end;
 
@@ -2798,7 +2821,7 @@ begin
    writeln(cod, '*@', lab:1);
    glabel(lab);
    if curdyn = 0 then
-      gsetsp(curframe + depth)
+      gsetsp(curlab, curlow, depth)
    else begin
       frx('L       ', 9, curdyn);
       if depth > 0 then rf('S       ', 9, depth)

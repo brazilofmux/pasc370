@@ -8,7 +8,10 @@
    offres = -32;       {        a function's result, 8 bytes }
    maxslot = 24;       { expression slots; each has an 8-byte spill
                          home }
-   offspill = -40;     {        slot i's home: offspill - 8 * i }
+   offspill = -40;     {        slot i's home: offspill - 8 * i,
+                         for the first nhome slots; a deeper slot's
+                         home is below the locals }
+   nhome = 8;          { the homes above the locals }
    ngpr = 7;           { general registers for expressions: R2 .. R8 }
    nfpr = 4;           { floating registers for expressions: 0 2 4 6 }
    cplist = 80;        { CSAVE: a run-time call's parameter list, 16

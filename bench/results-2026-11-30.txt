@@ -35,3 +35,15 @@ global within 4K is offset(13), with no address constant to load): sieve
 0.14.  The self-compile is unchanged (4.70): the compiler's tables live
 in a frame, not in PASGLOB.  77 tests, the PAT, and both self-host gates
 as before (62,910 lines).
+
+Frames sized to their expressions: eight slot homes stay above the
+locals, deeper ones go below them, and the frame's size is an EQU after
+the routine's code.  A frame was 232 bytes and more; ACK's is now 104.
+Stanford's sample ACKERMAN (PASCAL.PASSAMP) prints the same table on
+both compilers and dies at ACK(1,4) on both: Stanford with a STACK/HEAP
+COLLISION in its default 2048K GO region (24.8s), pasc370 with a stack
+overflow in its 4M stack (76s, about 40,000 frames deep; it overflowed at
+~17,000 before).  Benchmarks unchanged.  Of the 27 PASSAMP programs, 6
+compile once (/ /) and underscores are translated; the rest use
+Stanford's dialect: PRD/PRR/QRR, ALFA, "comments", hex constants,
+%include.
