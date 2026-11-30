@@ -23,3 +23,8 @@ takes an ENQ/DEQ per fgetc/fputc; mvslovers/libc370#453, fixed in 2.5).
 Stanford Pascal's own source (PASCAL.PASSRC(PASCAL)) does not compile on
 this TK5 as shipped (errors from line ~399), so the two compilers'
 self-compiles are not compared.
+
+After the toolchain upgrade (cc370 1.6.3, libc370 2.29.2, maclib370
+1.0.0, the same day): the self-compile 4.68 CPU seconds, byte for byte;
+sieve 3.65, fib 0.07, realsum 0.16, strs 0.08 -- unchanged within the
+noise.  77 tests and the PAT as before.

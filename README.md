@@ -17,7 +17,7 @@ run-time are new here.
 - **It compiles itself on MVS.** `PASC370`, the compiler built by its
   host build, compiles its own 6,300 lines on MVS 3.8j (TK5), read from
   cards, and writes the host's 62,976 lines of assembler byte for byte
-  (`bench/selfhost.sh`), in 7.7 CPU seconds.
+  (`bench/selfhost.sh`), in 4.7 CPU seconds.
 - **Against Stanford Pascal** on the same system it is about even:
   faster on a sieve and a record sort, level on recursion, a little
   behind on a real loop (`bench/results-2026-11-30.txt`).
@@ -39,6 +39,9 @@ two code bases reach, the generator cuts them into segments.
     make runtime               # out/rt, the run-time (needs cc370, as370)
     out/pasc370 prog.pas prog.asm
     bench/run370.py prog.pas[:input]   # compile, link, run on TK5
+
+Built and tested with Free Pascal 3.2.2 (`-Miso`) as the seed, and
+mvslovers' cc370 1.6.3 with libc370 2.29.2 for the run-time.
 
 `bench/run370.py` needs `tk5-run` (or `RUNNER=`) to submit a deck and
 collect its output, and fort370's HEXIN on the guest
