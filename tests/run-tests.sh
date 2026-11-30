@@ -8,14 +8,21 @@
 # floating point make a legitimate difference; it wins.  So does a
 # NAME.err370: a program S/370 must refuse (a real constant past hex
 # floating point's range, for one).
+#
+# CLG=1 runs the programs the way a user on MVS does, through
+# jcl/PASCLG.jcl (bench/clg-test.py): PASC370 compiles on the guest,
+# IFOX00 assembles, IEWL links with PASCRT.  It installs `make mvs`'s
+# package first.
 set -uo pipefail
 T="$(cd "$(dirname "$0")" && pwd)"
 P="$(dirname "$T")"
 "$P/build.sh" || exit 1
 make -s -C "$P" runtime || exit 1
+CLG="${CLG:-0}"
+if [ "$CLG" = 1 ]; then make -s -C "$P" mvs > /dev/null || exit 1; fi
 OUT="$P/out/tests"
 rm -rf "$OUT"; mkdir -p "$OUT"
-pass=0; fail=0
+pass=0; fail=0; skip=0
 run=()
 for src in "$T"/*/*.pas; do
     n="$(basename "${src%.pas}")"
@@ -36,11 +43,19 @@ for src in "$T"/*/*.pas; do
         fi
         continue
     fi
+    if [ "$CLG" = 1 ] && awk 'length($0) > 80 { f = 1 } END { exit !f }' "$src"; then
+        # a card holds 80 columns: this source cannot go in by DD *
+        echo "skip $n: lines past column 80"; skip=$((skip + 1)); continue
+    fi
     arg="$src"; [ -f "$d/$n.inp" ] && arg="$src:$d/$n.inp"
     run+=("$arg")
 done
 # 7 steps a program; a job takes 255
 i=0
+if [ "$CLG" = 1 ]; then
+    python3 -I "$P/bench/clg-test.py" --out "$OUT" "${run[@]}" > "$OUT/clg.log" 2>&1
+    i=${#run[@]}
+fi
 while [ $i -lt ${#run[@]} ]; do
     python3 -I "$P/bench/run370.py" --out "$OUT" "${run[@]:$i:30}" > "$OUT/batch$i.log" 2>&1
     mv "$OUT/job.out" "$OUT/batch$i.job" 2>/dev/null
@@ -54,6 +69,8 @@ for arg in "${run[@]}"; do
     case "$rc" in
         "cond 0000") code=0 ;;
         "cond 0012") code=2 ;;
+        "PASC 0 ASM 0 LKED 0 GO 0") code=0 ;;
+        "PASC 0 ASM 0 LKED 0 GO 12") code=2 ;;
         *) code="($rc)" ;;
     esac
     { cat "$OUT/$N.out" 2>/dev/null; echo "exit $code"; } > "$OUT/$n.got"
@@ -67,5 +84,6 @@ for arg in "${run[@]}"; do
         fail=$((fail + 1))
     fi
 done
-echo "$pass passed, $fail failed"
+if [ $skip -gt 0 ]; then echo "$pass passed, $fail failed, $skip skipped"
+else echo "$pass passed, $fail failed"; fi
 [ $fail = 0 ]

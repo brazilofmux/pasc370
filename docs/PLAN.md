@@ -126,9 +126,11 @@ they must, the compiler saying by name which one a program outgrew.
   `get`/`put`, non-local `goto`, procedural parameters, `pack`/`unpack`,
   the standard functions.
 - **P4:** L1 and the PAT on MVS; the PRT verdicts.
-- **P5:** self-hosting on MVS: `PASC370` compiles itself to the cross
-  compiler's bytes. MVS package: `PASC370.xmit`, the run-time as an
-  autocall library, a compile-link-go procedure.
+- **P5 (done 2026-11-30):** self-hosting on MVS: `PASC370` compiles
+  itself to the cross compiler's bytes, built either by as370 and ld370
+  on the host or by IFOX00 and IEWL on the guest. MVS package:
+  `PASC370.xmit`, the run-time as an autocall library (`PASCRT`), and
+  `jcl/PASCLG.jcl`.
 - **P6:** against Stanford Pascal: speed, size, and the programs it
   ships with.
 - **P7:** era extensions, each with its oracle and none past what

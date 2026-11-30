@@ -25,6 +25,12 @@ run-time are new here.
   for line, but for 45 lines that EBCDIC order or hexadecimal floating
   point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).
 - **p7's 76 tests** pass on MVS (`tests/run-tests.sh`).
+- **It installs on MVS** with no host left in the loop: `make mvs` builds
+  `PASC370.xmit` (the compiler) and `PASCRT.xmit` (the run-time as an
+  autocall library), and `jcl/PASCLG.jcl` compiles, assembles (IFOX00),
+  links (IEWL) and runs a program on the guest (`docs/INSTALL-MVS.txt`).
+  The compiler IFOX00 and IEWL build there compiles itself to the host's
+  assembler byte for byte (`bench/selfhost-mvs.sh`).
 
 Characters are EBCDIC, as Hercules' default code page has them; `real`
 is hexadecimal floating point, long, with exact decimal conversion both
@@ -39,6 +45,7 @@ two code bases reach, the generator cuts them into segments.
     make runtime               # out/rt, the run-time (needs cc370, as370)
     out/pasc370 prog.pas prog.asm
     bench/run370.py prog.pas[:input]   # compile, link, run on TK5
+    make mvs                   # out/mvs: PASC370.xmit, PASCRT.xmit, PASCRT.upd
 
 Built and tested with Free Pascal 3.2.2 (`-Miso`) as the seed, and
 mvslovers' cc370 1.6.3 with libc370 2.29.2 for the run-time.

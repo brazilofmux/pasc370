@@ -135,12 +135,16 @@ begin
    gpc := pc
 end;
 
+{ the name of routine s, as a comment; cut to fit IFOX00's card, whose
+  column 72 marks a continuation }
 procedure gcomment(s: integer);
 var
-   k: integer;
+   k, n: integer;
 begin
    write(cod, '* ');
-   for k := 0 to syms[s].len - 1 do write(cod, pool[syms[s].name + k]);
+   n := syms[s].len;
+   if n > 60 then n := 60;
+   for k := 0 to n - 1 do write(cod, pool[syms[s].name + k]);
    writeln(cod)
 end;
 
@@ -2780,6 +2784,12 @@ end;
   error this may come in the middle of a routine }
 procedure gfinish(n: integer);
 begin
+   { a Pascal program cannot set its step's return code; the assembler
+     can, so a compile that failed fails its assembly too, and a
+     procedure's COND stops there }
+   if n > 0 then
+      writeln(cod, '         MNOTE 12,''PASC370 FOUND ', n:1,
+              ' ERRORS''');
    writeln(cod, 'PASGLOB  CSECT');
    writeln(cod, 'GLOBSIZE EQU   *-PASGLOB');
    writeln(cod, '         END   P7@GO');
