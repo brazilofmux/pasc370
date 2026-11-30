@@ -39,7 +39,12 @@ jobs:
       - name: Free Pascal (Windows)
         if: startsWith(matrix.os, 'windows')
         shell: pwsh
-        run: choco install freepascal -y --no-progress
+        run: |
+          # the native 64-bit compiler (Chocolatey's package is 32-bit)
+          $u = 'https://downloads.sourceforge.net/project/freepascal/Win64/3.2.2/fpc-3.2.2.x86_64-win64.exe'
+          curl.exe -fsSL -o fpc.exe $u
+          Start-Process -Wait -FilePath .\fpc.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\fpc'
+          Get-ChildItem C:\fpc\bin
       - if: startsWith(matrix.os, 'windows')
         uses: msys2/setup-msys2@v2
         with:
@@ -48,10 +53,8 @@ jobs:
           install: make diffutils zip mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python
       - name: build
         run: |
-          if [ -d /c/tools/freepascal ]; then
-            # the 64-bit compiler the installer carries beside the 32-bit
-            export PATH="$(ls -d /c/tools/freepascal/bin/*-win32 | head -1):$PATH"
-            export FPCFLAGS=-Px86_64
+          if [ -d /c/fpc/bin ]; then
+            export PATH="$(ls -d /c/fpc/bin/x86_64-win64 | head -1):$PATH"
           fi
           fpc -iV
           make
