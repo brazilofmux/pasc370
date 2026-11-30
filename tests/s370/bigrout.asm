@@ -15,22 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G5       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G6       DS    0D
-         DS    40X
-PASCODE  CSECT
 * escape
 P7       DS    0H
          LR    1,10
@@ -16679,9 +16663,6 @@ L2383    DS    0H
          BCR   15,15
 L12      DS    0H
          LA    9,4(,9)
-PASDATA  CSECT
-G2393    DC    X'A2407E40'
-PASCODE  CSECT
          LA    2,4
          L     15,=A(G2393)
          ST    15,80(,13)
@@ -22487,9 +22468,6 @@ K2997    EQU   *
          LA    11,2048(,11)
          BCR   15,15
 L2395    DS    0H
-PASDATA  CSECT
-G2998    DC    X'9596A34088859985'
-PASCODE  CSECT
          LA    2,8
          L     15,=A(G2998)
          ST    15,80(,13)
@@ -22509,9 +22487,6 @@ PASCODE  CSECT
 B2       EQU   Z20
 L2       DS    0H
          LA    9,Q1-0(10)
-PASDATA  CSECT
-G2999    DC    X'85A283819785844081A340'
-PASCODE  CSECT
          LA    2,11
          L     15,=A(G2999)
          ST    15,80(,13)
@@ -22532,9 +22507,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-PASDATA  CSECT
-G3000    DC    X'40A2407E40'
-PASCODE  CSECT
          LA    2,5
          L     15,=A(G3000)
          ST    15,80(,13)
@@ -22571,7 +22543,14 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(K2997),F'725'
+         DC    A(0)
 PASDATA  CSECT
+G2393    DC    X'A2407E40'
+G2998    DC    X'9596A34088859985'
+G2999    DC    X'85A283819785844081A340'
+G3000    DC    X'40A2407E40'
 PASRTAB  DC    F'2'
          DC    A(P7,R7),AL1(6)
          DC    X'C5E2C3C1D7C540404040404040404040'
@@ -22579,11 +22558,15 @@ PASRTAB  DC    F'2'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(K2997),F'725'
-         DC    A(0)
 PASGLOB  CSECT
+G3       DS    0D
+         DS    4X
+G4       DS    0D
+         DS    4X
+G5       DS    0D
+         DS    4X
+G6       DS    0D
+         DS    40X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

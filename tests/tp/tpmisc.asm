@@ -6,6 +6,8 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
+         ENTRY P7@RSEED
+P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -15,29 +17,8 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASDATA  CSECT
-G3       DS    0F
-         DC    XL1'0D'
-         DC    XL1'0A'
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASDATA  CSECT
-G6       DS    0F
-         DC    XL2'0002'
-         DC    XL2'0003'
-         DC    XL2'0005'
-         DC    XL2'0007'
-         DC    XL2'000B'
-PASCODE  CSECT
 * first_big
-P5       DS    0H
+P4       DS    0H
          LR    1,10
          LR    10,9
          S     10,144(,13)
@@ -47,8 +28,8 @@ P5       DS    0H
          LR    12,15
          LA    11,2048(,12)
          LA    11,2048(,11)
-         USING P5,12,11
-         LA    9,Q5-0(10)
+         USING P4,12,11
+         LA    9,Q4-0(10)
          CL    9,148(,13)
          BC    10,*+14
          L     15,152(,13)
@@ -63,8 +44,16 @@ P5       DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L8
+         BC    2,L7
          LR    1,15
+         A     1,=F'32768'
+         CL    1,=F'65535'
+         BC    13,L9
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(5),AL3(15)
+L9       DS    0H
+         LR    1,14
          A     1,=F'32768'
          CL    1,=F'65535'
          BC    13,L10
@@ -72,20 +61,12 @@ P5       DS    0H
          BALR  14,15
          DC    AL1(5),AL3(15)
 L10      DS    0H
-         LR    1,14
-         A     1,=F'32768'
-         CL    1,=F'65535'
-         BC    13,L11
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(5),AL3(15)
-L11      DS    0H
          STH   15,2964(,10)
-L9       DS    0H
+L8       DS    0H
          LH    2,2964(,10)
          BCTR  2,0
          SLL   2,1
-         L     1,=A(G6)
+         L     1,=A(G5)
          AR    2,1
          LH    2,0(,2)
          LH    3,3074(,10)
@@ -94,41 +75,37 @@ L9       DS    0H
          BC    2,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L12
+         BC    8,L11
          LH    2,2964(,10)
          BCTR  2,0
          SLL   2,1
-         L     1,=A(G6)
+         L     1,=A(G5)
          AR    2,1
          LH    2,0(,2)
          STH   2,3040(,10)
-         BC    15,L7
-L12      DS    0H
+         BC    15,L6
+L11      DS    0H
          LH    15,2964(,10)
          C     15,0(,9)
-         BC    8,L8
+         BC    8,L7
          A     15,=F'1'
          STH   15,2964(,10)
-         BC    15,L9
-L8       DS    0H
-         LA    9,4(,9)
-B7       EQU   P5
+         BC    15,L8
 L7       DS    0H
-         LA    9,Q5-0(10)
+         LA    9,4(,9)
+B6       EQU   P4
+L6       DS    0H
+         LA    9,Q4-0(10)
          LH    15,3040(,10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
          BCR   15,14
-Q5       EQU   2960
+Q4       EQU   2960
          LTORG
-R5       EQU   *
+R4       EQU   *
          DROP  12,11
-PASGLOB  CSECT
-G13      DS    0D
-         DS    4X
-PASCODE  CSECT
 * later
-P14      DS    0H
+P13      DS    0H
          LR    1,10
          LR    10,9
          S     10,144(,13)
@@ -138,18 +115,15 @@ P14      DS    0H
          LR    12,15
          LA    11,2048(,12)
          LA    11,2048(,11)
-         USING P14,12,11
-         LA    9,Q14-0(10)
+         USING P13,12,11
+         LA    9,Q13-0(10)
          CL    9,148(,13)
          BC    10,*+14
          L     15,152(,13)
          BALR  14,15
          DC    AL1(25),AL3(22)
-PASDATA  CSECT
-G16      DC    X'9381A3859940'
-PASCODE  CSECT
          LA    2,6
-         L     15,=A(G16)
+         L     15,=A(G15)
          ST    15,80(,13)
          LA    15,6
          ST    15,84(,13)
@@ -178,15 +152,15 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-B15      EQU   P14
-L15      DS    0H
-         LA    9,Q14-0(10)
+B14      EQU   P13
+L14      DS    0H
+         LA    9,Q13-0(10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
          BCR   15,14
-Q14      EQU   2968
+Q13      EQU   2968
          LTORG
-R14      EQU   *
+R13      EQU   *
          DROP  12,11
 * the main program
          ENTRY PASMAIN
@@ -230,11 +204,8 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@MODE)
          BALR  14,15
-PASDATA  CSECT
-G18      DC    X'C8895A5A40A38885998509A38182'
-PASCODE  CSECT
          LA    2,14
-         L     15,=A(G18)
+         L     15,=A(G17)
          ST    15,80(,13)
          LA    15,14
          ST    15,84(,13)
@@ -271,7 +242,7 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-         L     2,=A(G3)
+         L     2,=A(G2)
          IC    2,0(,2)
          N     2,=F'255'
          SLR   3,3
@@ -282,7 +253,7 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-         L     2,=A(G3)
+         L     2,=A(G2)
          IC    2,1(,2)
          N     2,=F'255'
          SLR   3,3
@@ -307,9 +278,9 @@ PASCODE  CSECT
          S     9,=F'4'
          ST    2,0(,9)
          LR    0,10
-         L     15,=A(P5)
+         L     15,=A(P4)
          BALR  14,15
-K19      EQU   *
+K18      EQU   *
          LA    9,4(,9)
          LR    2,15
          SLR   3,3
@@ -333,9 +304,9 @@ K19      EQU   *
          S     9,=F'4'
          ST    2,0(,9)
          LR    0,10
-         L     15,=A(P5)
+         L     15,=A(P4)
          BALR  14,15
-K20      EQU   *
+K19      EQU   *
          LA    9,4(,9)
          LR    2,15
          SLR   3,3
@@ -355,11 +326,8 @@ K20      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-PASDATA  CSECT
-G21      DC    X'8485839381998584408186A385994081409996A4A3899585'
-PASCODE  CSECT
          LA    2,24
-         L     15,=A(G21)
+         L     15,=A(G20)
          ST    15,80(,13)
          LA    15,24
          ST    15,84(,13)
@@ -386,8 +354,16 @@ PASCODE  CSECT
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L22
+         BC    2,L21
          LR    1,15
+         A     1,=F'32768'
+         CL    1,=F'65535'
+         BC    13,L23
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(5),AL3(30)
+L23      DS    0H
+         LR    1,14
          A     1,=F'32768'
          CL    1,=F'65535'
          BC    13,L24
@@ -395,26 +371,15 @@ PASCODE  CSECT
          BALR  14,15
          DC    AL1(5),AL3(30)
 L24      DS    0H
-         LR    1,14
-         A     1,=F'32768'
-         CL    1,=F'65535'
-         BC    13,L25
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(5),AL3(30)
-L25      DS    0H
          STH   15,440(,13)
-L23      DS    0H
+L22      DS    0H
          LH    2,440(,13)
          C     2,=F'1'
-         BC    8,L27
-         BC    15,L28
-L27      DS    0H
-PASDATA  CSECT
-G29      DC    X'96958540'
-PASCODE  CSECT
+         BC    8,L26
+         BC    15,L27
+L26      DS    0H
          LA    3,4
-         L     15,=A(G29)
+         L     15,=A(G28)
          ST    15,80(,13)
          LA    15,4
          ST    15,84(,13)
@@ -429,19 +394,16 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         BC    15,L26
-L28      DS    0H
+         BC    15,L25
+L27      DS    0H
          C     2,=F'2'
-         BC    8,L30
+         BC    8,L29
          C     2,=F'3'
-         BC    8,L30
-         BC    15,L31
-L30      DS    0H
-PASDATA  CSECT
-G32      DC    X'A3A69660A38899858540'
-PASCODE  CSECT
+         BC    8,L29
+         BC    15,L30
+L29      DS    0H
          LA    3,10
-         L     15,=A(G32)
+         L     15,=A(G31)
          ST    15,80(,13)
          LA    15,10
          ST    15,84(,13)
@@ -456,13 +418,10 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         BC    15,L26
-L31      DS    0H
-PASDATA  CSECT
-G33      DC    X'96A388859940'
-PASCODE  CSECT
+         BC    15,L25
+L30      DS    0H
          LA    3,6
-         L     15,=A(G33)
+         L     15,=A(G32)
          ST    15,80(,13)
          LA    15,6
          ST    15,84(,13)
@@ -495,14 +454,14 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-L26      DS    0H
+L25      DS    0H
          LH    15,440(,13)
          C     15,0(,9)
-         BC    8,L22
+         BC    8,L21
          A     15,=F'1'
          STH   15,440(,13)
-         BC    15,L23
-L22      DS    0H
+         BC    15,L22
+L21      DS    0H
          LA    9,4(,9)
          LA    15,344(,13)
          ST    15,80(,13)
@@ -516,14 +475,11 @@ L22      DS    0H
          BALR  14,15
          LA    2,7
          C     2,=F'1'
-         BC    8,L35
-         BC    15,L36
-L35      DS    0H
-PASDATA  CSECT
-G37      DC    X'9596'
-PASCODE  CSECT
+         BC    8,L34
+         BC    15,L35
+L34      DS    0H
          LA    3,2
-         L     15,=A(G37)
+         L     15,=A(G36)
          ST    15,80(,13)
          LA    15,2
          ST    15,84(,13)
@@ -543,13 +499,10 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         BC    15,L34
-L36      DS    0H
-PASDATA  CSECT
-G38      DC    X'8593A285'
-PASCODE  CSECT
+         BC    15,L33
+L35      DS    0H
          LA    3,4
-         L     15,=A(G38)
+         L     15,=A(G37)
          ST    15,80(,13)
          LA    15,4
          ST    15,84(,13)
@@ -569,13 +522,13 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-L34      DS    0H
+L33      DS    0H
          LA    2,5
          STH   2,448(,13)
          LR    0,10
-         L     15,=A(P14)
+         L     15,=A(P13)
          BALR  14,15
-K39      EQU   *
+K38      EQU   *
          LD    0,=X'413C000000000000'
          STD   0,80(,13)
          STD   0,3032(,10)
@@ -728,8 +681,16 @@ K39      EQU   *
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L40
+         BC    2,L39
          LR    1,15
+         A     1,=F'32768'
+         CL    1,=F'65535'
+         BC    13,L41
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(5),AL3(43)
+L41      DS    0H
+         LR    1,14
          A     1,=F'32768'
          CL    1,=F'65535'
          BC    13,L42
@@ -737,16 +698,8 @@ K39      EQU   *
          BALR  14,15
          DC    AL1(5),AL3(43)
 L42      DS    0H
-         LR    1,14
-         A     1,=F'32768'
-         CL    1,=F'65535'
-         BC    13,L43
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(5),AL3(43)
-L43      DS    0H
          STH   15,440(,13)
-L41      DS    0H
+L40      DS    0H
          LA    2,100
          ST    2,84(,13)
          LA    15,432(,13)
@@ -779,11 +732,11 @@ L41      DS    0H
          BALR  14,15
          LH    15,440(,13)
          C     15,0(,9)
-         BC    8,L40
+         BC    8,L39
          A     15,=F'1'
          STH   15,440(,13)
-         BC    15,L41
-L40      DS    0H
+         BC    15,L40
+L39      DS    0H
          LA    9,4(,9)
          LA    15,432(,13)
          ST    15,80(,13)
@@ -885,14 +838,11 @@ L40      DS    0H
          BC    2,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L44
-         BC    15,L17
-L44      DS    0H
-PASDATA  CSECT
-G45      DC    X'888193A3899587'
-PASCODE  CSECT
+         BC    8,L43
+         BC    15,L16
+L43      DS    0H
          LA    2,7
-         L     15,=A(G45)
+         L     15,=A(G44)
          ST    15,80(,13)
          LA    15,7
          ST    15,84(,13)
@@ -917,11 +867,8 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@HALT)
          BALR  14,15
-PASDATA  CSECT
-G46      DC    X'9596A34099858183888584'
-PASCODE  CSECT
          LA    2,11
-         L     15,=A(G46)
+         L     15,=A(G45)
          ST    15,80(,13)
          LA    15,11
          ST    15,84(,13)
@@ -941,8 +888,8 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-B17      EQU   P1
-L17      DS    0H
+B16      EQU   P1
+L16      DS    0H
          LA    9,Q1-0(10)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
@@ -955,24 +902,46 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(K18),F'28'
+         DC    A(K19),F'28'
+         DC    A(K38),F'39'
+         DC    A(0)
 PASDATA  CSECT
+G2       DS    0F
+         DC    XL1'0D'
+         DC    XL1'0A'
+G5       DS    0F
+         DC    XL2'0002'
+         DC    XL2'0003'
+         DC    XL2'0005'
+         DC    XL2'0007'
+         DC    XL2'000B'
+G15      DC    X'9381A3859940'
+G17      DC    X'C8895A5A40A38885998509A38182'
+G20      DC    X'8485839381998584408186A385994081409996A4A3899585'
+G28      DC    X'96958540'
+G31      DC    X'A3A69660A38899858540'
+G32      DC    X'96A388859940'
+G36      DC    X'9596'
+G37      DC    X'8593A285'
+G44      DC    X'888193A3899587'
+G45      DC    X'9596A34099858183888584'
 PASRTAB  DC    F'3'
-         DC    A(P5,R5),AL1(9)
+         DC    A(P4,R4),AL1(9)
          DC    X'C6C9D9E2E36DC2C9C740404040404040'
          DC    X'404040404040404040404040404040'
-         DC    A(P14,R14),AL1(5)
+         DC    A(P13,R13),AL1(5)
          DC    X'D3C1E3C5D94040404040404040404040'
          DC    X'404040404040404040404040404040'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(K19),F'28'
-         DC    A(K20),F'28'
-         DC    A(K39),F'39'
-         DC    A(0)
 PASGLOB  CSECT
+G3       DS    0D
+         DS    4X
+G12      DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

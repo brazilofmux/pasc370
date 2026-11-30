@@ -15,10 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
 * inner
 P5       DS    0H
          LR    1,10
@@ -166,9 +162,6 @@ K10      EQU   *
          BC    15,L9
 L8       DS    0H
          LA    9,4(,9)
-PASDATA  CSECT
-G11      DC    X'9596A34099858183888584'
-PASCODE  CSECT
          LA    2,11
          L     15,=A(G11)
          ST    15,80(,13)
@@ -193,9 +186,6 @@ L2       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-PASDATA  CSECT
-G12      DC    X'85A283819785844081A340'
-PASCODE  CSECT
          LA    2,11
          L     15,=A(G12)
          ST    15,80(,13)
@@ -245,7 +235,14 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(K7),F'15'
+         DC    A(K10),F'19'
+         DC    A(K13),F'24'
+         DC    A(0)
 PASDATA  CSECT
+G11      DC    X'9596A34099858183888584'
+G12      DC    X'85A283819785844081A340'
 PASRTAB  DC    F'3'
          DC    A(P5,R5),AL1(5)
          DC    X'C9D5D5C5D94040404040404040404040'
@@ -256,13 +253,9 @@ PASRTAB  DC    F'3'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(K7),F'15'
-         DC    A(K10),F'19'
-         DC    A(K13),F'24'
-         DC    A(0)
 PASGLOB  CSECT
+G3       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

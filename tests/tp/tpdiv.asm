@@ -6,6 +6,8 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
+         ENTRY P7@RSEED
+P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -15,18 +17,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
 * the main program
          ENTRY PASMAIN
 P1       DS    0H
@@ -71,11 +61,8 @@ PASMAIN  DS    0H
          BALR  14,15
          SLR   2,2
          STH   2,448(,13)
-PASDATA  CSECT
-G6       DC    X'828586969985'
-PASCODE  CSECT
          LA    2,6
-         L     15,=A(G6)
+         L     15,=A(G5)
          ST    15,80(,13)
          LA    15,6
          ST    15,84(,13)
@@ -98,11 +85,11 @@ PASCODE  CSECT
          LH    2,448(,13)
          LA    3,5
          LTR   2,2
-         BC    7,L7
+         BC    7,L6
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(7)
-L7       DS    0H
+L6       DS    0H
          LR    0,3
          SRDA  0,32
          DR    0,2
@@ -130,8 +117,8 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-B5       EQU   P1
-L5       DS    0H
+B4       EQU   P1
+L4       DS    0H
          LA    9,Q1-0(10)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
@@ -144,15 +131,19 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(0)
 PASDATA  CSECT
+G5       DC    X'828586969985'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(0)
 PASGLOB  CSECT
+G2       DS    0D
+         DS    4X
+G3       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

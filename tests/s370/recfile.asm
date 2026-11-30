@@ -15,18 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    100X
-PASCODE  CSECT
-PASGLOB  CSECT
-G3       DS    0D
-         DS    20X
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
 * the main program
          ENTRY PASMAIN
 P1       DS    0H
@@ -64,9 +52,6 @@ PASMAIN  DS    0H
          LR    10,9
          S     10,144(,13)
          LA    9,Q1-0(10)
-PASDATA  CSECT
-G5       DC    X'D7C5D6D7D3C5'
-PASCODE  CSECT
          LA    15,432(,13)
          ST    15,80(,13)
          LA    15,1
@@ -87,15 +72,9 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@RWRT)
          BALR  14,15
-PASDATA  CSECT
-G6       DC    X'E6C9D9E3C8404040'
-PASCODE  CSECT
          LA    14,536(,13)
          L     1,=A(G6)
          MVC   0(8,14),0(1)
-PASDATA  CSECT
-G7       DC    X'E9E4D9C9C3C8404040404040'
-PASCODE  CSECT
          LA    14,544(,13)
          L     1,=A(G7)
          MVC   0(12,14),0(1)
@@ -113,15 +92,9 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@PUT)
          BALR  14,15
-PASDATA  CSECT
-G8       DC    X'C8D6C1D9C5404040'
-PASCODE  CSECT
          LA    14,536(,13)
          L     1,=A(G8)
          MVC   0(8,14),0(1)
-PASDATA  CSECT
-G9       DC    X'D6E7C6D6D9C4404040404040'
-PASCODE  CSECT
          LA    14,544(,13)
          L     1,=A(G9)
          MVC   0(12,14),0(1)
@@ -139,15 +112,9 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@PUT)
          BALR  14,15
-PASDATA  CSECT
-G10      DC    X'C8C1D5E2C5D54040'
-PASCODE  CSECT
          LA    14,536(,13)
          L     1,=A(G10)
          MVC   0(8,14),0(1)
-PASDATA  CSECT
-G11      DC    X'D7C1E2C1C4C5D5C140404040'
-PASCODE  CSECT
          LA    14,544(,13)
          L     1,=A(G11)
          MVC   0(12,14),0(1)
@@ -264,9 +231,6 @@ L14      DS    0H
          BALR  14,15
          BC    15,L12
 L13      DS    0H
-PASDATA  CSECT
-G15      DC    X'998583969984A240'
-PASCODE  CSECT
          LA    2,8
          L     15,=A(G15)
          ST    15,80(,13)
@@ -303,15 +267,28 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(0)
 PASDATA  CSECT
+G5       DC    X'D7C5D6D7D3C5'
+G6       DC    X'E6C9D9E3C8404040'
+G7       DC    X'E9E4D9C9C3C8404040404040'
+G8       DC    X'C8D6C1D9C5404040'
+G9       DC    X'D6E7C6D6D9C4404040404040'
+G10      DC    X'C8C1D5E2C5D54040'
+G11      DC    X'D7C1E2C1C4C5D5C140404040'
+G15      DC    X'998583969984A240'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(0)
 PASGLOB  CSECT
+G2       DS    0D
+         DS    100X
+G3       DS    0D
+         DS    20X
+G4       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

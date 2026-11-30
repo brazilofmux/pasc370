@@ -64,14 +64,48 @@ begin
    writeln(cod, ' CSECT')
 end;
 
-{ the name routine s is known by outside: upper case, cut to extlen }
+{ the name s is known by outside: a segment's routine, its own name in
+  upper case cut to extlen; a Turbo unit's export, '@', the unit's name
+  cut to four, and its place in the interface in three digits (the
+  unit's initialisation 000) -- eight characters, the linkage editor's }
 procedure wextname(s: integer);
 var
-   k, n: integer;
+   k, n, u, v: integer;
+   c: char;
 begin
-   n := syms[s].len;
-   if n > extlen then n := extlen;
-   for k := 0 to n - 1 do write(cod, upc(pool[syms[s].name + k]))
+   u := syms[s].unit;
+   if u = 0 then begin
+      n := syms[s].len;
+      if n > extlen then n := extlen;
+      for k := 0 to n - 1 do write(cod, upc(pool[syms[s].name + k]))
+   end else begin
+      write(cod, '@');
+      n := ulen[u];
+      if n > 4 then n := 4;
+      for k := 0 to n - 1 do begin
+         c := upc(parpool[uname[u] + k]);
+         if c = '_' then c := '#';
+         write(cod, c)
+      end;
+      v := syms[s].uord;
+      write(cod, v div 100 mod 10:1, v div 10 mod 10:1, v mod 10:1)
+   end
+end;
+
+{ how many characters wextname writes }
+function extnlen(s: integer): integer;
+var
+   n: integer;
+begin
+   if syms[s].unit = 0 then begin
+      n := syms[s].len;
+      if n > extlen then n := extlen
+   end else begin
+      n := ulen[syms[s].unit];
+      if n > 4 then n := 4;
+      n := n + 4
+   end;
+   extnlen := n
 end;
 
 function ndigits(n: integer): integer;
@@ -780,18 +814,20 @@ begin
    near := false;
    if adr >= sbase then begin
       k := adr - sbase;
-      if unitmode then begin
+      if separate then begin
          wop('L       ');
          write(cod, s:1, ',=A(P7@');
          if k < stdsize then write(cod, 'INPUT+', k:1)
-         else write(cod, 'OUTPT+', k - stdsize:1);
+         else if k < 2 * stdsize then
+            write(cod, 'OUTPT+', k - stdsize:1)
+         else write(cod, 'RSEED+', k - 2 * stdsize:1);
          writeln(cod, ')');
          pc := pc + 8
       end else begin
          d := csavesz + k;
          near := true
       end
-   end else if unitmode then gfarglob(s, adr - gbase)
+   end else if separate then gfarglob(s, adr - gbase)
    else begin
       d := adr - gbase;
       near := true
@@ -811,7 +847,16 @@ procedure addrof(var x: item; s: integer; var b, d: integer);
 begin
    if (x.mode = mglob) and (x.adr >= gbase) then
       staticbd(x.adr, s, b, d)
-   else if x.mode = mglob then begin
+   else if (x.mode = mglob) and (x.adr < 0) then begin
+      { a Turbo unit's variable or typed constant, by its name }
+      wop('L       ');
+      write(cod, s:1, ',=V(');
+      wextname(-x.adr);
+      writeln(cod, ')');
+      pc := pc + 8;
+      b := s;
+      d := 0
+   end else if x.mode = mglob then begin
       acon(s, 'G', x.adr);
       b := s;
       d := 0
@@ -875,7 +920,13 @@ procedure gla(r, n: integer);
 var
    b, d: integer;
 begin
-   if n < gbase then acon(r, 'G', n)
+   if n < 0 then begin
+      wop('L       ');
+      write(cod, r:1, ',=V(');
+      wextname(-n);
+      writeln(cod, ')');
+      pc := pc + 8
+   end else if n < gbase then acon(r, 'G', n)
    else begin
       staticbd(n, r, b, d);
       if (b <> r) or (d <> 0) then rx('LA      ', r, d, 0, b)
@@ -1419,16 +1470,91 @@ end;
 
 { lbuf[k..llen] to obj, as a line, with one write: a string written in
   a narrower field gives its first characters (ISO 7185 6.9.3.6) }
+{ the line read is n's CSECT statement }
+function iscsect(var n: opname): boolean;
+var
+   k: integer;
+   same: boolean;
+   cs: packed array [1..6] of char;
+begin
+   cs := ' CSECT';
+   same := llen = 14;
+   if same then
+      for k := 1 to 8 do
+         if lbuf[k] <> n[k] then same := false;
+   if same then
+      for k := 9 to 14 do
+         if lbuf[k] <> cs[k - 8] then same := false;
+   iscsect := same
+end;
+
+{ n's CSECT statement, then the lines gathered in f, to obj }
+procedure wgathered(var n: opname; var f: text);
+var
+   c: char;
+   k: integer;
+begin
+   for k := 1 to 8 do write(obj, n[k]);
+   writeln(obj, ' CSECT');
+   reset(f);
+   while not eof(f) do begin
+      while not eoln(f) do begin
+         read(f, c);
+         write(obj, c)
+      end;
+      readln(f);
+      writeln(obj)
+   end;
+   rewrite(f)
+end;
+
+{ the line read, from column k, to obj.  A data or static line (after
+  the data or static CSECT's statement, up to the code's) goes to dat
+  or glb instead, and they go out once, before END }
 procedure wrest(k: integer);
 var
    i: integer;
+   done: boolean;
 begin
-   if k <= llen then begin
-      if k > 1 then
-         for i := k to llen do lbuf[i - k + 1] := lbuf[i];
-      write(obj, lbuf: llen - k + 1)
+   done := false;
+   if k = 1 then begin
+      if iscsect(ndata) then begin
+         divert := 1;
+         done := true
+      end else if iscsect(nglob) then begin
+         divert := 2;
+         done := true
+      end else if iscsect(ncode) then begin
+         divert := 0;
+         done := true
+      end else if (llen >= 12) and (lbuf[1] = ' ') and
+                  (lbuf[10] = 'E') and (lbuf[11] = 'N') and
+                  (lbuf[12] = 'D') then
+         if (llen = 12) or (lbuf[13] = ' ') then begin
+            if havedat then wgathered(ndata, dat);
+            if haveglb then wgathered(nglob, glb);
+            havedat := false;
+            haveglb := false;
+            divert := 0
+         end
    end;
-   writeln(obj)
+   if done then
+   else if divert = 1 then begin
+      havedat := true;
+      if llen >= k then write(dat, lbuf: llen);
+      writeln(dat)
+   end else if divert = 2 then begin
+      haveglb := true;
+      if llen >= k then write(glb, lbuf: llen);
+      writeln(glb)
+   end else begin
+      if k <= llen then begin
+         if k > 1 then
+            for i := k to llen do lbuf[i - k + 1] := lbuf[i];
+         write(obj, lbuf: llen - k + 1)
+      end;
+      writeln(obj)
+   end
 end;
 
 { the unit's first lines, straight to obj before its first routine:
@@ -1438,13 +1564,14 @@ var
    k: integer;
 begin
    started := true;
-   if unitmode then begin
+   if separate then begin
       write(obj, '* pasc370: ISO 7185 Pascal for S/370, segment ');
       wcsname(obj, ncode);
       writeln(obj);
       for k := 1 to 8 do write(obj, ncode[k]);
       writeln(obj, ' CSECT');
-      writeln(obj, '         EXTRN P7@INPUT,P7@OUTPT')
+      writeln(obj, '         EXTRN P7@INPUT,P7@OUTPT');
+      if rsize > 0 then writeln(obj, '         EXTRN P7@RSEED')
    end else begin
       writeln(obj, '* pasc370: ISO 7185 Pascal for S/370');
       writeln(obj, 'PASCODE  CSECT');
@@ -1454,6 +1581,10 @@ begin
       writeln(obj, '         ENTRY P7@INPUT,P7@OUTPT');
       writeln(obj, 'P7@INPUT DS    ', stdsize:1, 'X');
       writeln(obj, 'P7@OUTPT DS    ', stdsize:1, 'X');
+      if rsize > 0 then begin
+         writeln(obj, '         ENTRY P7@RSEED');
+         writeln(obj, 'P7@RSEED DS    ', rsize:1, 'X')
+      end;
       writeln(obj, 'PASLINE  CSECT');
       writeln(obj, 'PASLTAB  DS    0F');
       writeln(obj, 'PASCODE  CSECT');
@@ -1724,7 +1855,7 @@ procedure gretmark(line: integer);
 var
    n: integer;
 begin
-   if not unitmode and (ncall < maxcall) then begin
+   if not separate and (ncall < maxcall) then begin
       n := gnewlabel;
       write(cod, 'K', n:1);
       write(cod, ' ': 8 - ndigits(n));
@@ -1899,8 +2030,7 @@ begin
       wextname(s);
       writeln(cod);
       wextname(s);
-      if syms[s].len < extlen then write(cod, ' ': 9 - syms[s].len)
-      else write(cod, ' ');
+      write(cod, ' ': 9 - extnlen(s));
       writeln(cod, 'DS    0H')
    end;
    rr('LR      ', 1, 10);
@@ -2048,7 +2178,7 @@ begin
    write(cod, 'G', n:1);
    write(cod, ' ': 8 - ndigits(n));
    writeln(cod, 'DS    0D');
-   if unitmode then begin
+   if separate then begin
       { no run-time clears a segment's statics: they are zeros in
         the deck }
       wps('DC      ');
@@ -2129,6 +2259,11 @@ var
    i: integer;
 begin
    rewrite(cod);
+   rewrite(dat);
+   rewrite(glb);
+   divert := 0;
+   havedat := false;
+   haveglb := false;
    nobrk := false;
    rserial := 0;
    for i := 0 to lhash do labgen[i] := 0;
@@ -2144,6 +2279,8 @@ begin
    globsize := 0;
    mainlab := gnewlabel;
    started := false;
+   separate := false;
+   discard := false;
    { on MVS (an EBCDIC host) the compiler lists its source on SYSPRINT,
      as the era's compilers did; a cross compiler on an ASCII host
      lists only when an L+ option asks }
@@ -2153,6 +2290,7 @@ begin
    nglob := 'PASGLOB ';
    stdn := 0;
    stdsize := 0;
+   rsize := 0;
    nrt := 0;
    ncall := 0
 end;
@@ -2168,6 +2306,16 @@ begin
    globsize := globsize + stdsize
 end;
 
+{ Turbo's RandSeed, size bytes: its item address.  Like input and
+  output, a program's own, after them in PASGLOB (P7@RSEED), which its
+  units reach by name }
+function gstdvar(size: integer): integer;
+begin
+   rsize := (size + 7) div 8 * 8;
+   gstdvar := sbase + 2 * stdsize;
+   globsize := globsize + rsize
+end;
+
 { a segment: its CSECTs are its name, cut to six, and #C, #D, #G }
 procedure gunitbegin;
 var
@@ -2178,6 +2326,7 @@ begin
       if k <= idlen then ncode[k] := upc(idbuf[k]);
    ndata := ncode;
    nglob := ncode;
+   separate := true;
    k := idlen;
    if k > 6 then k := 6;
    ncode[k + 1] := '#';
@@ -3213,6 +3362,56 @@ end;
 
 { the end: the size of the program-level variables, and END.  After an
   error this may come in the middle of a routine }
+{ ------------------------------------------------------ Turbo's units
+
+  A unit's exports are named by the unit and their place in its
+  interface (syms[].uord, which every compilation counts alike): '@',
+  the unit's name cut to four, and the place in three digits; its
+  initialisation is place 0.  So BASE's third export is @BASE003. }
+
+{ unit variable s of size bytes: its label, -s; defined here (the
+  unit's own compilation: zeros in the deck) or only used }
+function gunitvar(s, size: integer; define: boolean): integer;
+begin
+   if define then begin
+      wsect(nglob);
+      write(cod, '         ENTRY ');
+      wextname(s);
+      writeln(cod);
+      wextname(s);
+      writeln(cod, ' DS    0D');
+      writeln(cod, '         DC    ', size:1, 'XL1''00''');
+      wsect(ncode);
+      { the CSECT's other statics are placed by offset: count this }
+      globsize := globsize + (size + 7) div 8 * 8
+   end;
+   gunitvar := -s
+end;
+
+{ a unit's typed constant s, its data to follow (gdatum ... gdataend):
+  its label, -s }
+function gunitdata(s: integer): integer;
+begin
+   wsect(ndata);
+   write(cod, '         ENTRY ');
+   wextname(s);
+   writeln(cod);
+   wextname(s);
+   writeln(cod, ' DS    0F');
+   gunitdata := -s
+end;
+
+{ the program's start: unit u's initialisation, routine s, called }
+procedure gunitinit(s: integer);
+begin
+   wop('L       ');
+   write(cod, '15,=V(');
+   wextname(s);
+   writeln(cod, ')');
+   pc := pc + 8;
+   rr('BALR    ', 14, 15)
+end;
+
 { ------------------------------------------------- Turbo Pascal
 
   p7's Turbo mode (the MODE TURBO directive), the language of Turbo
@@ -3228,10 +3427,17 @@ var
    n: integer;
 begin
    n := gnewlabel;
-   wsect(ndata);
-   write(cod, 'G', n:1);
-   write(cod, ' ': 8 - ndigits(n));
-   writeln(cod, 'DS    0F');
+   { a used unit's typed constant: its data is its own object's, and
+     the copy the front end parses here is never referred to; it is
+     not written (in a unit's own compilation it would come before the
+     unit's name, in a CSECT of the program's) }
+   discard := ininterface and not ownunit;
+   if not discard then begin
+      wsect(ndata);
+      write(cod, 'G', n:1);
+      write(cod, ' ': 8 - ndigits(n));
+      writeln(cod, 'DS    0F')
+   end;
    gdatabegin := n
 end;
 
@@ -3239,7 +3445,8 @@ end;
   big-endian, and Turbo's data are packed to the byte }
 procedure gdatum(size, v: integer);
 begin
-   if size = 4 then
+   if discard then
+   else if size = 4 then
       writeln(cod, '         DC    FL4''', v:1, '''')
    else begin
       if v < 0 then
@@ -3257,6 +3464,7 @@ procedure gdataset(var bits: setbits);
 var
    i, n, v: integer;
 begin
+   if not discard then
    for i := 0 to setsize - 1 do begin
       v := 0;
       for n := 0 to 7 do
@@ -3268,20 +3476,24 @@ end;
 { n bytes of zero }
 procedure gdataspace(n: integer);
 begin
-   if n > 0 then writeln(cod, '         DC    ', n:1, 'XL1''00''')
+   if (n > 0) and not discard then
+      writeln(cod, '         DC    ', n:1, 'XL1''00''')
 end;
 
 { real constant i, as data }
 procedure gdatareal(i: integer);
 begin
-   write(cod, '         DC    ');
-   wrealx(i);
-   writeln(cod)
+   if not discard then begin
+      write(cod, '         DC    ');
+      wrealx(i);
+      writeln(cod)
+   end
 end;
 
 procedure gdataend;
 begin
-   wsect(ncode)
+   if not discard then wsect(ncode);
+   discard := false
 end;
 
 { halt(x): the files closed, the program ended with x as its return
@@ -3732,6 +3944,29 @@ begin
    freereg(x.r)
 end;
 
+{ Turbo's ParamCount: the words of the step's PARM }
+procedure gparamcount(var x: item);
+begin
+   gcallrt('p7_pcnt ');
+   x.r := getreg;
+   rr('LR      ', x.r, 15);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ Turbo's ParamStr(x), x loaded: a string temporary }
+procedure gparamstr(var x: item);
+var
+   d: item;
+begin
+   gtempn(d, 256);
+   pargadr(0, d);
+   parg(1, x.r);
+   gcallrt('p7_pstr ');
+   freereg(x.r);
+   x := d
+end;
+
 { Turbo's IOResult }
 procedure gioresult(var x: item);
 begin
@@ -3791,7 +4026,7 @@ begin
    if n > 0 then
       writeln(cod, '         MNOTE 12,''PASC370 FOUND ', n:1,
               ' ERRORS''');
-   if unitmode then writeln(cod, '         END')
+   if separate then writeln(cod, '         END')
    else begin
       wrtab;
       { the calls' return points and lines, all at the end: a CSECT

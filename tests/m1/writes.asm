@@ -15,14 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
 * the main program
          ENTRY PASMAIN
 P1       DS    0H
@@ -69,9 +61,6 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-PASDATA  CSECT
-G4       DC    X'818283'
-PASCODE  CSECT
          LA    2,5
          L     15,=A(G4)
          ST    15,80(,13)
@@ -101,9 +90,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-PASDATA  CSECT
-G5       DC    X'818283848586'
-PASCODE  CSECT
          LA    2,3
          L     15,=A(G5)
          ST    15,80(,13)
@@ -334,9 +320,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-PASDATA  CSECT
-G6       DC    X'978184'
-PASCODE  CSECT
          L     2,432(,13)
          L     15,=A(G6)
          ST    15,80(,13)
@@ -362,9 +345,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-PASDATA  CSECT
-G7       DC    X'89A37DA2'
-PASCODE  CSECT
          LA    2,4
          L     15,=A(G7)
          ST    15,80(,13)
@@ -376,9 +356,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
-PASDATA  CSECT
-G8       DC    X'407D98A496A385847D'
-PASCODE  CSECT
          LA    2,9
          L     15,=A(G8)
          ST    15,80(,13)
@@ -436,9 +413,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-PASDATA  CSECT
-G9       DC    X'9596409585A69389958540A885A3'
-PASCODE  CSECT
          LA    2,14
          L     15,=A(G9)
          ST    15,80(,13)
@@ -471,15 +445,24 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(0)
 PASDATA  CSECT
+G4       DC    X'818283'
+G5       DC    X'818283848586'
+G6       DC    X'978184'
+G7       DC    X'89A37DA2'
+G8       DC    X'407D98A496A385847D'
+G9       DC    X'9596409585A69389958540A885A3'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(0)
 PASGLOB  CSECT
+G2       DS    0D
+         DS    4X
+G3       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

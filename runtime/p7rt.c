@@ -103,6 +103,8 @@ static p7file *p7_in, *p7_out;
 static p7file *open_files[256];
 static int nopen;
 static int p7_abend(SDWA *sdwa, void *udata);
+static int p7_argc;
+static char **p7_argv;
 static int fill(p7file *f);
 static void tunname(p7file *f);
 void p7_done(void);
@@ -216,8 +218,8 @@ char *p7_init(int argc, char **argv, p7file *in, p7file *out,
 {
     char *stk = 0;
     int size = 0, area[2];
-    (void)argc;
-    (void)argv;
+    p7_argc = argc;
+    p7_argv = argv;
     if (globsize > 0)
         memset(glob, 0, (size_t)globsize);
     /* the largest area the region has; its first RESERVE bytes go back
@@ -1004,6 +1006,94 @@ void p7_rdt(p7file *f, tstr *d, int max)
         f->state = 0;
     }
     d[0] = (tstr)n;
+}
+
+
+/* Turbo's ParamCount and ParamStr: the step's PARM, in libc370's words;
+   ParamStr(0) the program */
+int p7_pcnt(void)
+{
+    return p7_argc > 0 ? p7_argc - 1 : 0;
+}
+
+void p7_pstr(unsigned char *d, int n)
+{
+    const char *a = n >= 0 && n < p7_argc && p7_argv[n] ? p7_argv[n] : "";
+    size_t k = strlen(a);
+    if (k > 255)
+        k = 255;
+    memcpy(d + 1, a, k);
+    d[0] = (unsigned char)k;
+}
+
+/* the end of a write statement, which Crt's cursor follows: there is no
+   Crt on MVS's batch */
+void p7_wend(void)
+{
+}
+
+/* The Dos unit's run-time (units/dos.pas): its external routines are
+   Pascal routines, called with their argument words below the stack
+   pointer, so p7stub.asm's DOSGETDA and the rest hand them to these.
+   A word parameter is two bytes: written as such, big-endian. */
+void p7_dgdat(unsigned short *y, unsigned short *m, unsigned short *d,
+              unsigned short *w) __asm__("P7DGDAT");
+void p7_dgdat(unsigned short *y, unsigned short *m, unsigned short *d,
+              unsigned short *w)
+{
+    time_t t = time(0);
+    struct tm *tm = localtime(&t);
+    *y = (unsigned short)(tm->tm_year + 1900);
+    *m = (unsigned short)(tm->tm_mon + 1);
+    *d = (unsigned short)tm->tm_mday;
+    *w = (unsigned short)tm->tm_wday;
+}
+
+void p7_dgtim(unsigned short *h, unsigned short *m, unsigned short *s,
+              unsigned short *c) __asm__("P7DGTIM");
+void p7_dgtim(unsigned short *h, unsigned short *m, unsigned short *s,
+              unsigned short *c)
+{
+    time_t t = time(0);
+    struct tm *tm = localtime(&t);
+    *h = (unsigned short)tm->tm_hour;
+    *m = (unsigned short)tm->tm_min;
+    *s = (unsigned short)tm->tm_sec;
+    *c = 0;
+}
+
+static void cstr(unsigned char *d, const char *s)
+{
+    size_t k = s ? strlen(s) : 0;
+    if (k > 255)
+        k = 255;
+    if (k)
+        memcpy(d + 1, s, k);
+    d[0] = (unsigned char)k;
+}
+
+/* MVS has no environment to count: its variables come one at a time
+   from libc370's getenv (the SYSENV DD) */
+int p7_denvc(void) __asm__("P7DENVC");
+int p7_denvc(void)
+{
+    return 0;
+}
+
+void p7_denvs(int i, unsigned char *res) __asm__("P7DENVS");
+void p7_denvs(int i, unsigned char *res)
+{
+    (void)i;
+    cstr(res, "");
+}
+
+void p7_dgenv(const unsigned char *name, unsigned char *res) __asm__("P7DGENV");
+void p7_dgenv(const unsigned char *name, unsigned char *res)
+{
+    char n[256];
+    memcpy(n, name + 1, name[0]);
+    n[name[0]] = 0;
+    cstr(res, getenv(n));
 }
 
 void p7_err(int code, int line)

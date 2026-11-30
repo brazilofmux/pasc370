@@ -18,7 +18,14 @@ pinned so that the SHA256s in the notes reproduce.
   `seek`, `filepos`, `filesize`, untyped files with `blockread` and
   `blockwrite`.  A CR or LF a Turbo program writes into a text file ends
   its record.
-- The front end at p7 bd985029.
+- Turbo's units (T4): compiled apart, linked with the program, their
+  initialisations called in order; exports named `@`, four letters of
+  the unit and their place in its interface.  The Dos unit, ParamCount
+  and ParamStr (the PARM), RandSeed shared with the program's units.
+- An object's data and statics are gathered and written once, before
+  END: a CSECT switch per constant was more changes of origin than IEWL
+  takes, once the compiler grew past 100,000 lines of assembler.
+- The front end at p7 1587c789.
 
 ## 2026-11-30
 

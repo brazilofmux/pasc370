@@ -15,18 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
 * probe
 P5       DS    0H
          LR    1,10
@@ -259,9 +247,6 @@ L19      DS    0H
 L18      DS    0H
          LTR   2,2
          BC    8,L20
-PASDATA  CSECT
-G21      DC    X'9596'
-PASCODE  CSECT
          LA    2,2
          L     15,=A(G21)
          ST    15,80(,13)
@@ -280,9 +265,6 @@ PASCODE  CSECT
          BALR  14,15
          BC    15,L22
 L20      DS    0H
-PASDATA  CSECT
-G23      DC    X'9589934087A48199848584'
-PASCODE  CSECT
          LA    2,11
          L     15,=A(G23)
          ST    15,80(,13)
@@ -341,9 +323,6 @@ L26      DS    0H
 L25      DS    0H
          LTR   2,2
          BC    8,L27
-PASDATA  CSECT
-G28      DC    X'A388998585'
-PASCODE  CSECT
          LA    2,5
          L     15,=A(G28)
          ST    15,80(,13)
@@ -372,15 +351,6 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
-PASDATA  CSECT
-PASRTAB  DC    F'2'
-         DC    A(P5,R5),AL1(5)
-         DC    X'D7D9D6C2C54040404040404040404040'
-         DC    X'404040404040404040404040404040'
-         DC    A(P1,R1),AL1(16)
-         DC    X'A3888540948189954097999687998194'
-         DC    X'404040404040404040404040404040'
-PASCODE  CSECT
 PASLINE  CSECT
          DC    A(K7),F'15'
          DC    A(K9),F'15'
@@ -390,7 +360,24 @@ PASLINE  CSECT
          DC    A(K15),F'17'
          DC    A(K17),F'17'
          DC    A(0)
+PASDATA  CSECT
+G21      DC    X'9596'
+G23      DC    X'9589934087A48199848584'
+G28      DC    X'A388998585'
+PASRTAB  DC    F'2'
+         DC    A(P5,R5),AL1(5)
+         DC    X'D7D9D6C2C54040404040404040404040'
+         DC    X'404040404040404040404040404040'
+         DC    A(P1,R1),AL1(16)
+         DC    X'A3888540948189954097999687998194'
+         DC    X'404040404040404040404040404040'
 PASGLOB  CSECT
+G2       DS    0D
+         DS    4X
+G3       DS    0D
+         DS    4X
+G4       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

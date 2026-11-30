@@ -15,10 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    4X
-PASCODE  CSECT
 * twice
 P3       DS    0H
          LR    1,10
@@ -552,9 +548,6 @@ P28      DS    0H
          BALR  14,15
 K33      EQU   *
          LA    9,16(,9)
-PASDATA  CSECT
-G34      DC    X'8396A495A340'
-PASCODE  CSECT
          LA    2,6
          L     15,=A(G34)
          ST    15,80(,13)
@@ -890,9 +883,6 @@ K52      EQU   *
          BALR  14,15
 K53      EQU   *
          LA    9,4(,9)
-PASDATA  CSECT
-G54      DC    X'A396A3819340'
-PASCODE  CSECT
          LA    2,6
          L     15,=A(G54)
          ST    15,80(,13)
@@ -955,7 +945,28 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(K10),F'20'
+         DC    A(K12),F'26'
+         DC    A(K15),F'34'
+         DC    A(K16),F'34'
+         DC    A(K21),F'35'
+         DC    A(K27),F'52'
+         DC    A(K33),F'64'
+         DC    A(K39),F'73'
+         DC    A(K45),F'78'
+         DC    A(K47),F'83'
+         DC    A(K48),F'84'
+         DC    A(K49),F'85'
+         DC    A(K50),F'86'
+         DC    A(K51),F'87'
+         DC    A(K52),F'88'
+         DC    A(K53),F'89'
+         DC    A(K55),F'91'
+         DC    A(0)
 PASDATA  CSECT
+G34      DC    X'8396A495A340'
+G54      DC    X'A396A3819340'
 PASRTAB  DC    F'13'
          DC    A(P3,R3),AL1(5)
          DC    X'E3E6C9C3C54040404040404040404040'
@@ -996,27 +1007,9 @@ PASRTAB  DC    F'13'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(K10),F'20'
-         DC    A(K12),F'26'
-         DC    A(K15),F'34'
-         DC    A(K16),F'34'
-         DC    A(K21),F'35'
-         DC    A(K27),F'52'
-         DC    A(K33),F'64'
-         DC    A(K39),F'73'
-         DC    A(K45),F'78'
-         DC    A(K47),F'83'
-         DC    A(K48),F'84'
-         DC    A(K49),F'85'
-         DC    A(K50),F'86'
-         DC    A(K51),F'87'
-         DC    A(K52),F'88'
-         DC    A(K53),F'89'
-         DC    A(K55),F'91'
-         DC    A(0)
 PASGLOB  CSECT
+G2       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

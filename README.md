@@ -87,7 +87,12 @@ Turbo's way of writing reals and booleans, and Turbo's files:
 files with `blockread` and `blockwrite`.  On MVS `assign(f,
 'OUT.TXT')` names the data set HERC01.OUT.TXT (the job's user id in
 front, as TSO puts its prefix), `'DD:NAME'` a DD, and a CR or LF a
-program writes into a text file ends its record.  Its tests (`tests/tp`,
+program writes into a text file ends its record.  Units
+(`unit`, `interface`, `implementation`, `uses`) compile apart and link
+with the program, their exports named `@`, the unit's first four
+letters and their place in its interface (`@BASE003`); the Dos unit
+works on MVS, ParamStr gives the step's PARM, and Crt (an ANSI
+terminal's) does not.  Its tests (`tests/tp`,
 `tests/tperr`) expect Turbo Pascal 5.5's own output, recorded from TP
 itself, and pass on MVS but for three lines where EBCDIC legitimately
 differs (`NAME.exp370`).  It is one front end for both: the language

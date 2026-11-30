@@ -1,14 +1,6 @@
 * pasc370: ISO 7185 Pascal for S/370, segment LIB#C
 LIB#C    CSECT
          EXTRN P7@INPUT,P7@OUTPT
-LIB#G    CSECT
-G2       DS    0D
-         DC    4XL1'00'
-LIB#C    CSECT
-LIB#G    CSECT
-G3       DS    0D
-         DC    16XL1'00'
-LIB#C    CSECT
 * twice
 P5       DS    0H
          ENTRY TWICE
@@ -132,9 +124,6 @@ SHOW     DS    0H
          L     15,=A(P4)
          BALR  14,15
          LA    9,4(,9)
-LIB#D    CSECT
-G12      DC    X'93898240A28896A640'
-LIB#C    CSECT
          LA    2,9
          L     15,=A(G12)
          ST    15,80(,13)
@@ -155,9 +144,6 @@ LIB#C    CSECT
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-LIB#D    CSECT
-G13      DC    X'4083819393A240'
-LIB#C    CSECT
          LA    2,7
          L     15,=A(G13)
          ST    15,80(,13)
@@ -331,9 +317,6 @@ APPLY    DS    0H
          L     15,152(,13)
          BALR  14,15
          DC    AL1(25),AL3(36)
-LIB#D    CSECT
-G21      DC    X'81979793A840'
-LIB#C    CSECT
          LA    2,6
          L     15,=A(G21)
          ST    15,80(,13)
@@ -412,5 +395,14 @@ Q4       EQU   2968
          LTORG
 R4       EQU   *
          DROP  12,11
+LIB#D    CSECT
+G12      DC    X'93898240A28896A640'
+G13      DC    X'4083819393A240'
+G21      DC    X'81979793A840'
+LIB#G    CSECT
+G2       DS    0D
+         DC    4XL1'00'
+G3       DS    0D
+         DC    16XL1'00'
          END
 * pasc370: 0 errors

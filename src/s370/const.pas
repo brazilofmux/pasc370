@@ -26,6 +26,10 @@
    csavesz = 256;      { CSAVE's size }
    extlen = 8;         { the characters of a name known outside: the
                          linkage editor's }
+   unitlen = 4;        { a Turbo unit's name: its exports are '@', its
+                         first four characters and their place in its
+                         interface (gen.pas wextname), so two units'
+                         names must differ in their first four }
    sbase = 200000000;  { input's item address; output's is sbase +
                          its size.  A program holds them in PASGLOB
                          after CSAVE, a segment reaches them as

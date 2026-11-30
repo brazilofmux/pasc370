@@ -35,6 +35,103 @@ def sh(cmd, **kw):
 COBC = os.environ.get('COBC', os.path.expanduser('~/cobc370/src/cobc370'))
 F77 = os.environ.get('F77', os.path.expanduser('~/fort370/out/f77'))
 
+MODE = '{$MODE TURBO}'
+
+def usesof(text):
+    """the units a Turbo Pascal text uses, lower case, comments and
+    strings aside"""
+    out, i, n = [], 0, len(text)
+    s = []
+    while i < n:
+        c = text[i]
+        if c == '{':
+            j = text.find('}', i); i = n if j < 0 else j + 1; s.append(' '); continue
+        if text.startswith('(*', i):
+            j = text.find('*)', i + 2); i = n if j < 0 else j + 2; s.append(' '); continue
+        if c == "'":
+            j = text.find("'", i + 1); i = n if j < 0 else j + 1; s.append(' '); continue
+        s.append(c); i += 1
+    words = re.findall(r"[a-z0-9_]+|;|,", ''.join(s).lower())
+    for k, w in enumerate(words):
+        if w == 'uses':
+            for v in words[k + 1:]:
+                if v == ';': break
+                if v != ',': out.append(v)
+    return out
+
+def findunit(u, dirs):
+    for d in dirs:
+        if os.path.isdir(d):
+            for f in os.listdir(d):
+                if f.lower() == u + '.pas':
+                    return os.path.join(d, f)
+    raise SystemExit(f'run370: unit {u} not found')
+
+def unitstream(main, order, need):
+    """p7's one text: {$MODE TURBO}, each needed unit after a
+    {$UNITTEXT} mark (dependencies first), then the main text after
+    {$MAINTEXT}"""
+    t = MODE + '\n'
+    for u, f in order:
+        if u in need:
+            t += '{$UNITTEXT %s}\n' % u + open(f).read().rstrip('\n') + '\n'
+    return t + '{$MAINTEXT}\n' + main
+
+def unitplan(src):
+    """a Turbo program's units: (main text, [(unit, file, its stream)])
+    or None when it uses none"""
+    text = open(src).read()
+    if not text.startswith(MODE):
+        return None
+    main = text[len(MODE):]
+    if not usesof(main):
+        return None
+    dirs = [os.path.dirname(os.path.abspath(src)),
+            os.path.join(os.path.dirname(os.path.abspath(src)), 'units'),
+            os.path.join(ROOT, 'tests', 'tp', 'units'),
+            os.path.join(ROOT, 'units')]
+    order, deps, state = [], {}, {}
+    def visit(u):
+        if state.get(u) == 2: return
+        if state.get(u) == 1: raise SystemExit(f'run370: units use each other: {u}')
+        state[u] = 1
+        f = findunit(u, dirs)
+        deps[u] = set()
+        for v in usesof(open(f).read()):
+            visit(v)
+            deps[u] |= {v} | deps[v]
+        state[u] = 2
+        order.append((u, f))
+    for u in usesof(main):
+        visit(u)
+    units = [(u, f, unitstream(open(f).read(), order, deps[u])) for u, f in order]
+    return unitstream(main, order, {u for u, f in order}), units
+
+def turbounits(src, work, name):
+    """a Turbo program that uses units: each unit compiled apart (with
+    the units it needs ahead of it), the program after all of them; the
+    program's stream path and the units' objects, or (src, [])"""
+    plan = unitplan(src)
+    if plan is None:
+        return src, [], None
+    mstream, units = plan
+    objs = []
+    for u, f, ustream in units:
+        us = os.path.join(work, f'{name}.u.{u}.pas')
+        open(us, 'w').write(ustream)
+        ua = os.path.join(work, f'{name}.u.{u}.asm')
+        r = sh([os.path.join(ROOT, 'out', 'pasc370'), us, ua])
+        last = open(ua).read().rstrip('\n').split('\n')[-1] if os.path.exists(ua) else ''
+        if last != '* pasc370: 0 errors':
+            return None, None, f'compile unit {u}: ' + r.stdout.strip()
+        r = sh(['as370', '-o', os.path.join(work, f'{name}.u.{u}.o'), ua])
+        if r.returncode != 0:
+            return None, None, f'assemble unit {u}: ' + r.stdout[-2000:] + r.stderr[-2000:]
+        objs.append(f'{name}.u.{u}.o')
+    ms = os.path.join(work, f'{name}.main.pas')
+    open(ms, 'w').write(mstream)
+    return ms, objs, None
+
 def build(src, name, work):
     """src -> work/NAME.xmit, or an error message"""
     if src.endswith('.xmit'):
@@ -47,8 +144,11 @@ def build(src, name, work):
                 '-Wl,--sparse-text', '-flinker-output=xmit'], cwd=work)
         if r.returncode != 0: return 'cc370: ' + r.stdout + r.stderr
         return None
+    psrc, uobjs, err = turbounits(src, work, name)
+    if err:
+        return err
     asm = os.path.join(work, name + '.asm')
-    r = sh([os.path.join(ROOT, 'out', 'pasc370'), src, asm])
+    r = sh([os.path.join(ROOT, 'out', 'pasc370'), psrc, asm])
     if r.returncode != 0 or not os.path.exists(asm):
         return 'compile: ' + r.stdout + r.stderr
     last = open(asm).read().rstrip('\n').split('\n')[-1]
@@ -58,7 +158,7 @@ def build(src, name, work):
     r = sh(['as370', '-o', obj, asm])
     if r.returncode != 0:
         return 'assemble: ' + r.stdout[-2000:] + r.stderr[-2000:]
-    objs = [name + '.o']
+    objs = [name + '.o'] + uobjs
     # a segment beside the program (NAME.seg) is compiled and linked too
     seg = os.path.splitext(src)[0] + '.seg'
     if os.path.exists(seg):
@@ -172,6 +272,19 @@ def install_jcl(k, name, out):
 
 def main():
     args = sys.argv[1:]
+    if args and args[0] == '--streams':
+        # for tests/check-asm.sh: SRC's stream into OUT/main.pas and its
+        # units' into OUT/UNIT.pas; each unit's file printed, a line each
+        src, out = args[1], args[2]
+        plan = unitplan(src)
+        if plan is None:
+            return 1
+        os.makedirs(out, exist_ok=True)
+        open(os.path.join(out, 'main.pas'), 'w').write(plan[0])
+        for u, f, ustream in plan[1]:
+            open(os.path.join(out, u + '.pas'), 'w').write(ustream)
+            print(u, f)
+        return 0
     out = os.path.join(ROOT, 'bench', 'out')
     progs = []
     ddin = []

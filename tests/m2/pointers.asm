@@ -15,30 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G5       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G6       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G7       DS    0D
-         DS    4X
-PASCODE  CSECT
 * insert
 P8       DS    0H
          LR    1,10
@@ -724,21 +700,6 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
-PASDATA  CSECT
-PASRTAB  DC    F'4'
-         DC    A(P8,R8),AL1(6)
-         DC    X'C9D5E2C5D9E340404040404040404040'
-         DC    X'404040404040404040404040404040'
-         DC    A(P21,R21),AL1(4)
-         DC    X'E6C1D3D2404040404040404040404040'
-         DC    X'404040404040404040404040404040'
-         DC    A(P28,R28),AL1(5)
-         DC    X'C4C5D7E3C84040404040404040404040'
-         DC    X'404040404040404040404040404040'
-         DC    A(P1,R1),AL1(16)
-         DC    X'A3888540948189954097999687998194'
-         DC    X'404040404040404040404040404040'
-PASCODE  CSECT
 PASLINE  CSECT
          DC    A(K17),F'15'
          DC    A(K20),F'16'
@@ -757,7 +718,33 @@ PASLINE  CSECT
          DC    A(K57),F'59'
          DC    A(K58),F'61'
          DC    A(0)
+PASDATA  CSECT
+PASRTAB  DC    F'4'
+         DC    A(P8,R8),AL1(6)
+         DC    X'C9D5E2C5D9E340404040404040404040'
+         DC    X'404040404040404040404040404040'
+         DC    A(P21,R21),AL1(4)
+         DC    X'E6C1D3D2404040404040404040404040'
+         DC    X'404040404040404040404040404040'
+         DC    A(P28,R28),AL1(5)
+         DC    X'C4C5D7E3C84040404040404040404040'
+         DC    X'404040404040404040404040404040'
+         DC    A(P1,R1),AL1(16)
+         DC    X'A3888540948189954097999687998194'
+         DC    X'404040404040404040404040404040'
 PASGLOB  CSECT
+G2       DS    0D
+         DS    4X
+G3       DS    0D
+         DS    4X
+G4       DS    0D
+         DS    4X
+G5       DS    0D
+         DS    4X
+G6       DS    0D
+         DS    4X
+G7       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

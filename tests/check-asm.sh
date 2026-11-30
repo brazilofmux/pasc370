@@ -20,28 +20,42 @@ update=0
 tmp=out/check-asm.tmp
 n=0; bad=0
 one() {   # source, committed assembler
-    n=$((n+1))
     src=$1
     # Turbo's tests are compiled as the harness runs them: with
-    # {$MODE TURBO} before the first line
+    # {$MODE TURBO} before the first line; a program that uses units,
+    # after their interfaces (bench/run370.py's stream), and each unit
+    # on its own, its assembler beside its source
     case $1 in tests/tp/*|tests/tperr/*)
-        { printf '{$MODE TURBO}'; cat "$1"; } > out/check-asm.pas; src=out/check-asm.pas ;;
+        { printf '{$MODE TURBO}'; cat "$1"; } > out/check-asm.pas; src=out/check-asm.pas
+        rm -rf out/check-asm.d
+        if python3 -I bench/run370.py --streams "$src" out/check-asm.d > out/check-asm.units; then
+            while read -r u f; do
+                one1 "out/check-asm.d/$u.pas" "${f%.pas}.asm" "$f"
+            done < out/check-asm.units
+            src=out/check-asm.d/main.pas
+        fi ;;
     esac
-    "$P" "$src" "$tmp.raw" > out/check-asm.msg 2>&1
+    one1 "$src" "$2" "$1"
+}
+one1() {  # what is compiled, committed assembler, the source named
+    n=$((n+1))
+    "$P" "$1" "$tmp.raw" > out/check-asm.msg 2>&1
     tr -d '\r' < "$tmp.raw" > "$tmp"
     if [ "$(tail -1 "$tmp")" != "* pasc370: 0 errors" ]; then
-        echo "$1: does not compile"; sed 's/^/    /' out/check-asm.msg
+        echo "$3: does not compile"; sed 's/^/    /' out/check-asm.msg
         bad=$((bad+1)); return
     fi
     if [ $update = 1 ]; then cp "$tmp" "$2"; return; fi
-    if [ ! -f "$2" ]; then echo "$1: no committed $2"; bad=$((bad+1)); return; fi
+    if [ ! -f "$2" ]; then echo "$3: no committed $2"; bad=$((bad+1)); return; fi
     if ! cmp -s "$tmp" "$2"; then
-        echo "$1: differs from $2"; diff "$2" "$tmp" | head -10; bad=$((bad+1))
+        echo "$3: differs from $2"; diff "$2" "$tmp" | head -10; bad=$((bad+1))
     fi
 }
 for f in tests/*/*.pas bench/progs/*.pas; do
     b=${f%.pas}
     [ -f "$b.err" ] || [ -f "$b.err370" ] && continue
+    # a test S/370 does not run (Crt's ANSI screens)
+    [ -f "$b.skip370" ] && [ ! -f "$b.err" ] && continue
     one "$f" "$b.asm"
 done
 for f in tests/*/*.seg; do
@@ -59,7 +73,7 @@ elif [ "$h" != "$(cut -d' ' -f1 tests/pasc370.sha256)" ]; then
     echo "out/pasc370.pas: its assembler's SHA256 is $h, not tests/pasc370.sha256's"
     bad=$((bad+1))
 fi
-rm -f "$tmp" "$tmp.raw" out/check-asm.msg out/check-asm.pas
+rm -rf "$tmp" "$tmp.raw" out/check-asm.msg out/check-asm.pas out/check-asm.d out/check-asm.units
 if [ $update = 1 ]; then echo "check-asm: $n assembler files written"; exit 0; fi
 echo "check-asm: $n programs, $bad differ"
 [ $bad = 0 ]

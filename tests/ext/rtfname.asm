@@ -15,10 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G2       DS    0D
-         DS    84X
-PASCODE  CSECT
 * the main program
          ENTRY PASMAIN
 P1       DS    0H
@@ -56,9 +52,6 @@ PASMAIN  DS    0H
          LR    10,9
          S     10,144(,13)
          LA    9,Q1-0(10)
-PASDATA  CSECT
-G3       DC    X'828586969985'
-PASCODE  CSECT
          LA    2,6
          L     15,=A(G3)
          ST    15,80(,13)
@@ -75,9 +68,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-PASDATA  CSECT
-G4       DC    X'97F7959695854BA3A7A3'
-PASCODE  CSECT
          LA    15,432(,13)
          ST    15,80(,13)
          L     15,=A(G4)
@@ -96,9 +86,6 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@RESET)
          BALR  14,15
-PASDATA  CSECT
-G5       DC    X'9596A34099858183888584'
-PASCODE  CSECT
          LA    2,11
          L     15,=A(G5)
          ST    15,80(,13)
@@ -126,15 +113,19 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(0)
 PASDATA  CSECT
+G3       DC    X'828586969985'
+G4       DC    X'97F7959695854BA3A7A3'
+G5       DC    X'9596A34099858183888584'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(0)
 PASGLOB  CSECT
+G2       DS    0D
+         DS    84X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

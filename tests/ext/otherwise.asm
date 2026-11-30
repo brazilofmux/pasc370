@@ -15,14 +15,6 @@ P7@GO    DS    0H
          BR    15
          LTORG
          DROP  15
-PASGLOB  CSECT
-G3       DS    0D
-         DS    4X
-PASCODE  CSECT
-PASGLOB  CSECT
-G4       DS    0D
-         DS    4X
-PASCODE  CSECT
 * the main program
          ENTRY PASMAIN
 P1       DS    0H
@@ -77,9 +69,6 @@ L6       DS    0H
          BC    8,L8
          BC    15,L9
 L8       DS    0H
-PASDATA  CSECT
-G10      DC    X'96848440'
-PASCODE  CSECT
          LA    3,4
          L     15,=A(G10)
          ST    15,80(,13)
@@ -97,9 +86,6 @@ L9       DS    0H
          BC    8,L11
          BC    15,L12
 L11      DS    0H
-PASDATA  CSECT
-G13      DC    X'A3A69640'
-PASCODE  CSECT
          LA    3,4
          L     15,=A(G13)
          ST    15,80(,13)
@@ -113,9 +99,6 @@ PASCODE  CSECT
          BALR  14,15
          BC    15,L7
 L12      DS    0H
-PASDATA  CSECT
-G14      DC    X'96A3888599'
-PASCODE  CSECT
          LA    3,5
          L     15,=A(G14)
          ST    15,80(,13)
@@ -180,9 +163,6 @@ L16      DS    0H
          BALR  14,15
          BC    15,L15
 L17      DS    0H
-PASDATA  CSECT
-G18      DC    X'9596A34081'
-PASCODE  CSECT
          LA    3,5
          L     15,=A(G18)
          ST    15,80(,13)
@@ -226,9 +206,6 @@ L22      DS    0H
          BC    8,L24
          BC    15,L25
 L24      DS    0H
-PASDATA  CSECT
-G26      DC    X'A38595'
-PASCODE  CSECT
          LA    4,3
          L     15,=A(G26)
          ST    15,80(,13)
@@ -247,9 +224,6 @@ PASCODE  CSECT
          BALR  14,15
          BC    15,L23
 L25      DS    0H
-PASDATA  CSECT
-G27      DC    X'9596A340A385957A40'
-PASCODE  CSECT
          LA    4,9
          L     15,=A(G27)
          ST    15,80(,13)
@@ -302,9 +276,6 @@ L19      DS    0H
          BC    8,L30
          BC    15,L31
 L30      DS    0H
-PASDATA  CSECT
-G32      DC    X'969585'
-PASCODE  CSECT
          LA    3,3
          L     15,=A(G32)
          ST    15,80(,13)
@@ -344,9 +315,6 @@ L33      DS    0H
          BC    8,L34
          BC    15,L2
 L34      DS    0H
-PASDATA  CSECT
-G35      DC    X'93969697858440'
-PASCODE  CSECT
          LA    3,7
          L     15,=A(G35)
          ST    15,80(,13)
@@ -378,9 +346,6 @@ L29      DS    0H
          BC    8,L37
          BC    15,L38
 L37      DS    0H
-PASDATA  CSECT
-G39      DC    X'A388998585'
-PASCODE  CSECT
          LA    3,5
          L     15,=A(G39)
          ST    15,80(,13)
@@ -414,15 +379,27 @@ Q1       EQU   2968
          LTORG
 R1       EQU   *
          DROP  12,11
+PASLINE  CSECT
+         DC    A(0)
 PASDATA  CSECT
+G10      DC    X'96848440'
+G13      DC    X'A3A69640'
+G14      DC    X'96A3888599'
+G18      DC    X'9596A34081'
+G26      DC    X'A38595'
+G27      DC    X'9596A340A385957A40'
+G32      DC    X'969585'
+G35      DC    X'93969697858440'
+G39      DC    X'A388998585'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
-PASCODE  CSECT
-PASLINE  CSECT
-         DC    A(0)
 PASGLOB  CSECT
+G3       DS    0D
+         DS    4X
+G4       DS    0D
+         DS    4X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

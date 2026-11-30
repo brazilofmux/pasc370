@@ -26,6 +26,12 @@
    ebc: array [char] of integer;   { a host character's EBCDIC code }
    cod: text;          { the assembler, held until a routine is
                          complete }
+   dat, glb: text;     { the unit's data and static lines, gathered
+                         from every routine and written once, at the
+                         end: a CSECT switch for each is more changes
+                         of origin than IEWL takes }
+   divert: integer;    { gflush: raw lines to obj, dat or glb: 0-2 }
+   havedat, haveglb: boolean; { dat and glb hold lines }
    nobrk: boolean;     { the next instruction may not begin a segment }
    labkey, labsg, labgen: array [0..lhash] of integer; { label ->
                                                          segment }
@@ -37,6 +43,8 @@
                                            P<base> }
    lbuf: packed array [1..lmax] of char;    { a line read back }
    started: boolean;   { the unit's first lines are written }
+   separate: boolean;  { a segment or a Turbo unit: compiled apart from
+                         its program, its names its own }
    cursym: integer;    { the routine being compiled }
    ncode, ndata, nglob: opname; { the unit's
                          CSECTs: PASCODE, PASDATA, PASGLOB, or a
@@ -49,4 +57,6 @@
                          symbol (0: the main program) }
    stdn: integer;      { gstdfile's calls }
    stdsize: integer;   { a standard file's bytes, a multiple of 8 }
+   rsize: integer;     { Turbo's RandSeed's bytes, or 0 }
+   discard: boolean;   { a used unit's typed constant: not written }
    llen: integer;
