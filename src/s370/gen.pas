@@ -2281,6 +2281,7 @@ begin
    started := false;
    separate := false;
    discard := false;
+   quiet := false;
    { on MVS (an EBCDIC host) the compiler lists its source on SYSPRINT,
      as the era's compilers did; a cross compiler on an ASCII host
      lists only when an L+ option asks }
@@ -3427,11 +3428,11 @@ var
    n: integer;
 begin
    n := gnewlabel;
-   { a used unit's typed constant: its data is its own object's, and
-     the copy the front end parses here is never referred to; it is
-     not written (in a unit's own compilation it would come before the
-     unit's name, in a CSECT of the program's) }
-   discard := ininterface and not ownunit;
+   { a used unit's typed constant (gquietdata): its data is its own
+     object's, and the copy the front end parses here is never referred
+     to; it is not written (in a unit's own compilation it would come
+     before the unit's name, in a CSECT of the program's) }
+   discard := quiet;
    if not discard then begin
       wsect(ndata);
       write(cod, 'G', n:1);
@@ -3494,6 +3495,12 @@ procedure gdataend;
 begin
    if not discard then wsect(ncode);
    discard := false
+end;
+
+{ the front end: a used unit's typed constant follows (on), or no more }
+procedure gquietdata(on: boolean);
+begin
+   quiet := on
 end;
 
 { halt(x): the files closed, the program ended with x as its return

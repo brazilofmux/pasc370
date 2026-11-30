@@ -59,4 +59,5 @@
    stdsize: integer;   { a standard file's bytes, a multiple of 8 }
    rsize: integer;     { Turbo's RandSeed's bytes, or 0 }
    discard: boolean;   { a used unit's typed constant: not written }
+   quiet: boolean;     { gquietdata: the next data is such a one }
    llen: integer;
