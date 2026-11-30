@@ -25,7 +25,7 @@ one() {   # source, committed assembler
     # {$MODE TURBO} before the first line; a program that uses units,
     # after their interfaces (bench/run370.py's stream), and each unit
     # on its own, its assembler beside its source
-    case $1 in tests/tp/*|tests/tperr/*)
+    case $1 in tests/tp/*|tests/tperr/*|tests/tp7/*)
         { printf '{$MODE TURBO}'; cat "$1"; } > out/check-asm.pas; src=out/check-asm.pas
         rm -rf out/check-asm.d
         if python3 -I bench/run370.py --streams "$src" out/check-asm.d > out/check-asm.units; then

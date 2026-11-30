@@ -159,7 +159,7 @@ they must, the compiler saying by name which one a program outgrew.
   for SLOW-32 and MVS): p7's Turbo mode, `{$MODE TURBO}`, through its
   T6 (integers, the everyday language, strings, files, units,
   pointers and procedural types, objects, asm blocks in IFOX00's
-  syntax).  On S/370: loads and
+  syntax) and Borland Pascal 7's additions (T8).  On S/370: loads and
   stores as wide as the type, a narrow value parameter at its word's
   low-order end, typed constants highest byte first, Turbo's real
   format rounded on hexadecimal floating point, and its run-time

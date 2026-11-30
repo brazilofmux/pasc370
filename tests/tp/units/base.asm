@@ -85,6 +85,7 @@ L7       DS    0H
          BALR  14,15
          LR    3,15
          STC   3,0(,2)
+L10      DS    0H
          LH    15,2948(,10)
          C     15,0(,9)
          BC    8,L6
@@ -138,7 +139,7 @@ P4       DS    0H
          S     9,=F'256'
          LA    15,0(,9)
          ST    15,80(,13)
-         L     15,=A(G11)
+         L     15,=A(G12)
          ST    15,84(,13)
          LA    15,4
          ST    15,88(,13)
@@ -155,8 +156,8 @@ P4       DS    0H
          L     15,=V(P7@SASG)
          BALR  14,15
          LA    9,256(,9)
-B10      EQU   P4
-L10      DS    0H
+B11      EQU   P4
+L11      DS    0H
          LA    9,Q4-0(10)
          L     15,3040(,10)
          LA    9,3072(,10)
@@ -190,7 +191,7 @@ P2       DS    0H
          L     1,=V(@BASE002)
          STH   2,0(,1)
          LA    2,9
-         L     15,=A(G13)
+         L     15,=A(G14)
          ST    15,80(,13)
          LA    15,9
          ST    15,84(,13)
@@ -210,8 +211,8 @@ P2       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-B12      EQU   P2
-L12      DS    0H
+B13      EQU   P2
+L13      DS    0H
          LA    9,Q2-0(10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
@@ -230,8 +231,8 @@ BASE#D   CSECT
          DC    XL1'93'
          DC    XL1'96'
          DC    7XL1'00'
-G11      DC    X'8281A285'
-G13      DC    X'8281A28540899589A3'
+G12      DC    X'8281A285'
+G14      DC    X'8281A28540899589A3'
 BASE#G   CSECT
          ENTRY @BASE002
 @BASE002 DS    0D

@@ -683,6 +683,7 @@ L29      DS    0H
          SLL   2,16
          SRA   2,16
          STH   2,520(,13)
+L32      DS    0H
          IC    15,440(,13)
          N     15,=F'255'
          C     15,0(,9)
@@ -720,34 +721,35 @@ L28      DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L32
+         BC    2,L33
          CL    15,=F'65535'
-         BC    13,L34
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(5),AL3(24)
-L34      DS    0H
-         CL    14,=F'65535'
          BC    13,L35
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(24)
 L35      DS    0H
+         CL    14,=F'65535'
+         BC    13,L36
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(5),AL3(24)
+L36      DS    0H
          STH   15,448(,13)
-L33      DS    0H
+L34      DS    0H
          L     2,472(,13)
          LH    3,448(,13)
          N     3,=F'65535'
          AR    2,3
          ST    2,472(,13)
+L37      DS    0H
          LH    15,448(,13)
          N     15,=F'65535'
          C     15,0(,9)
-         BC    8,L32
+         BC    8,L33
          A     15,=F'1'
          STH   15,448(,13)
-         BC    15,L33
-L32      DS    0H
+         BC    15,L34
+L33      DS    0H
          LA    9,4(,9)
          L     2,472(,13)
          SLR   3,3
@@ -898,21 +900,21 @@ L32      DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L36
+         BC    2,L38
          CL    15,=F'255'
-         BC    13,L38
+         BC    13,L40
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(28)
-L38      DS    0H
+L40      DS    0H
          CL    14,=F'255'
-         BC    13,L39
+         BC    13,L41
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(28)
-L39      DS    0H
+L41      DS    0H
          STC   15,440(,13)
-L37      DS    0H
+L39      DS    0H
          IC    2,440(,13)
          N     2,=F'255'
          BCTR  2,0
@@ -927,14 +929,15 @@ L37      DS    0H
          SLL   3,16
          SRA   3,16
          STC   3,0(,2)
+L42      DS    0H
          IC    15,440(,13)
          N     15,=F'255'
          C     15,0(,9)
-         BC    8,L36
+         BC    8,L38
          A     15,=F'1'
          STC   15,440(,13)
-         BC    15,L37
-L36      DS    0H
+         BC    15,L39
+L38      DS    0H
          LA    9,4(,9)
          IC    2,504(,13)
          N     2,=F'255'
@@ -1124,11 +1127,11 @@ L36      DS    0H
          SLL   3,24
          SRA   3,24
          LTR   3,3
-         BC    7,L40
+         BC    7,L43
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(33)
-L40      DS    0H
+L43      DS    0H
          LR    0,2
          SRDA  0,32
          DR    0,3
@@ -1156,11 +1159,11 @@ L40      DS    0H
          SLL   3,24
          SRA   3,24
          LTR   3,3
-         BC    7,L41
+         BC    7,L44
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(33)
-L41      DS    0H
+L44      DS    0H
          LR    0,2
          SRDA  0,32
          DR    0,3
@@ -1626,11 +1629,11 @@ L41      DS    0H
          IC    2,440(,13)
          N     2,=F'255'
          C     2,=F'200'
-         BC    8,L43
-         BC    15,L44
-L43      DS    0H
+         BC    8,L46
+         BC    15,L47
+L46      DS    0H
          LA    3,11
-         L     15,=A(G45)
+         L     15,=A(G48)
          ST    15,80(,13)
          LA    15,11
          ST    15,84(,13)
@@ -1650,9 +1653,9 @@ L43      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         BC    15,L42
-L44      DS    0H
-L42      DS    0H
+         BC    15,L45
+L47      DS    0H
+L45      DS    0H
          LA    2,1
          SLR   3,3
          ST    2,80(,13)
@@ -1748,7 +1751,7 @@ PASLINE  CSECT
          DC    A(K27),F'22'
          DC    A(0)
 PASDATA  CSECT
-G45      DC    X'A3A6964088A49584998584'
+G48      DC    X'A3A6964088A49584998584'
 PASRTAB  DC    F'6'
          DC    A(P12,R12),AL1(2)
          DC    X'C6C24040404040404040404040404040'

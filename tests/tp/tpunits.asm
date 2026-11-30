@@ -380,6 +380,7 @@ L24      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
+L25      DS    0H
          IC    15,456(,13)
          N     15,=F'255'
          C     15,0(,9)
@@ -402,7 +403,7 @@ L23      DS    0H
          S     9,=F'256'
          LA    15,0(,9)
          ST    15,80(,13)
-         L     15,=A(G25)
+         L     15,=A(G26)
          ST    15,84(,13)
          LA    15,3
          ST    15,88(,13)
@@ -426,7 +427,7 @@ L23      DS    0H
          LR    0,10
          L     15,=V(@MIDD004)
          BALR  14,15
-K26      EQU   *
+K27      EQU   *
          LA    9,4(,9)
          SLR   2,2
          LA    15,0(,9)
@@ -469,12 +470,12 @@ PASLINE  CSECT
          DC    A(K20),F'14'
          DC    A(K21),F'14'
          DC    A(K22),F'14'
-         DC    A(K26),F'20'
+         DC    A(K27),F'20'
          DC    A(0)
 PASDATA  CSECT
 G15      DC    X'9481899540'
 G16      DC    X'818283'
-G25      DC    X'82A885'
+G26      DC    X'82A885'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

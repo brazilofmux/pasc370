@@ -14,9 +14,13 @@ for f in tests/*/*.pas; do
     [ -f "$b.skip370" ] && [ ! -f "$b.err370" ] && continue
     n=$((n+1))
     src=$f
-    case $f in tests/tp/*|tests/tperr/*)
+    case $f in tests/tp/*|tests/tperr/*|tests/tp7/*)
         { printf '{$MODE TURBO}'; cat "$f"; } > out/errs.pas; src=out/errs.pas ;;
     esac
+    rm -rf out/errs.d
+    if python3 -I bench/run370.py --streams "$src" out/errs.d > /dev/null 2>&1; then
+        src=out/errs.d/main.pas
+    fi
     "$P" "$src" out/errs.asm > out/errs.msg 2>&1
     if ! tr -d '\r' < out/errs.msg | grep -qF -- "$(tr -d '\r' < "$e")" ||
        [ "$(tail -1 out/errs.asm | tr -d '\r')" = "* pasc370: 0 errors" ]; then

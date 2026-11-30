@@ -1161,7 +1161,7 @@ end;
   condition code; Turbo's integers wrap, unchecked }
 procedure govf;
 begin
-   if not turbo then gerrunless(14, 19)
+   if not turbo or qcheck then gerrunless(14, 19)
 end;
 
 { x := x * y in register x, y a register; overflow is an error }
@@ -1169,7 +1169,7 @@ procedure gmul(xr, yr: integer);
 begin
    rr('LR      ', 1, xr);
    rr('MR      ', 0, yr);
-   if turbo then
+   if turbo and not qcheck then
       rr('LR      ', xr, 1)
    else begin
       sh('SLDA    ', 0, 32);
@@ -4264,6 +4264,44 @@ end;
 procedure gasmend;
 begin
    gasmeol
+end;
+
+{ ------------------------------------------- Borland Pascal 7's ways }
+
+{ break or continue: the stack back to the loop's depth d (a with's
+  slot inside the loop is gone), then to lab }
+procedure gloopjump(lab, d: integer);
+begin
+   if depth > d then rx('LA      ', 9, depth - d, 0, 9);
+   gjump(lab)
+end;
+
+{ $Q+: x, worked in 32 bits, must fit type t's width (a 16-bit work
+  type), or it is an integer overflow }
+procedure gnormq(var x: item; t: integer);
+var
+   y: item;
+begin
+   gload(x);
+   y := x;
+   y.r := getreg;
+   rr('LR      ', y.r, x.r);
+   gnorm(y, t);
+   rr('CR      ', y.r, x.r);
+   gerrunless(8, 19);
+   freereg(y.r)
+end;
+
+{ Include (p7_sadd) or Exclude (p7_sdel) of element e, loaded, in set
+  s }
+procedure gsetelem(o: opname; var s, e: item);
+begin
+   pargadr(0, s);
+   parg(1, e.r);
+   pargimm(2, symline);
+   gcallrt(o);
+   freereg(e.r);
+   gfree(s)
 end;
 
 { ---------------------------------------------------- Turbo's objects }

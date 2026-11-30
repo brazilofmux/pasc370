@@ -572,7 +572,7 @@ L42      DS    0H
          BC    8,*+6
          SLR   2,2
          LTR   2,2
-         BC    7,L45
+         BC    7,L46
          LH    3,2884(,10)
          LA    1,2888(,10)
          AR    3,1
@@ -584,9 +584,9 @@ L42      DS    0H
          BC    8,*+6
          SLR   3,3
          LR    2,3
-L45      DS    0H
+L46      DS    0H
          LTR   2,2
-         BC    7,L46
+         BC    7,L47
          LH    3,2884(,10)
          LA    1,2888(,10)
          AR    3,1
@@ -598,12 +598,13 @@ L45      DS    0H
          BC    8,*+6
          SLR   3,3
          LR    2,3
-L46      DS    0H
+L47      DS    0H
          LTR   2,2
-         BC    8,L47
+         BC    8,L48
          LH    2,2884(,10)
          STH   2,2880(,10)
-L47      DS    0H
+L48      DS    0H
+L45      DS    0H
          LH    15,2884(,10)
          C     15,0(,9)
          BC    8,L41
@@ -648,16 +649,8 @@ L41      DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    4,L48
+         BC    4,L49
          LR    1,15
-         A     1,=F'32768'
-         CL    1,=F'65535'
-         BC    13,L50
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(5),AL3(105)
-L50      DS    0H
-         LR    1,14
          A     1,=F'32768'
          CL    1,=F'65535'
          BC    13,L51
@@ -665,8 +658,16 @@ L50      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(105)
 L51      DS    0H
+         LR    1,14
+         A     1,=F'32768'
+         CL    1,=F'65535'
+         BC    13,L52
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(5),AL3(105)
+L52      DS    0H
          STH   15,2884(,10)
-L49      DS    0H
+L50      DS    0H
          LH    2,2884(,10)
          LA    1,2888(,10)
          AR    2,1
@@ -678,17 +679,18 @@ L49      DS    0H
          BC    8,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L52
+         BC    8,L54
          LH    2,2884(,10)
          STH   2,2876(,10)
-L52      DS    0H
+L54      DS    0H
+L53      DS    0H
          LH    15,2884(,10)
          C     15,0(,9)
-         BC    8,L48
+         BC    8,L49
          BCTR  15,0
          STH   15,2884(,10)
-         BC    15,L49
-L48      DS    0H
+         BC    15,L50
+L49      DS    0H
          LA    9,4(,9)
          LH    2,2876(,10)
          SLR   3,3
@@ -697,7 +699,7 @@ L48      DS    0H
          BC    8,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L53
+         BC    8,L55
          L     2,3080(,10)
          LH    3,2880(,10)
          A     3,=F'1'
@@ -729,13 +731,13 @@ L48      DS    0H
          ST    15,80(,13)
          LA    15,4
          ST    15,84(,13)
-         L     15,=A(G54)
+         L     15,=A(G56)
          ST    15,88(,13)
          LA    1,80(,13)
          L     15,=V(P7@SASG)
          BALR  14,15
-         BC    15,L55
-L53      DS    0H
+         BC    15,L57
+L55      DS    0H
          L     2,3080(,10)
          LH    3,2880(,10)
          A     3,=F'1'
@@ -792,7 +794,7 @@ L53      DS    0H
          L     15,=V(P7@SASG)
          BALR  14,15
          LA    9,256(,9)
-L55      DS    0H
+L57      DS    0H
 B40      EQU   P11
 L40      DS    0H
          LA    9,Q11-0(10)
@@ -864,11 +866,11 @@ P12      DS    0H
          N     3,=F'65535'
          LA    4,2
          LTR   4,4
-         BC    7,L57
+         BC    7,L59
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(120)
-L57      DS    0H
+L59      DS    0H
          LR    0,3
          SRDA  0,32
          DR    0,4
@@ -884,8 +886,8 @@ L57      DS    0H
          L     4,2960(,10)
          AR    3,4
          ST    3,0(,2)
-B56      EQU   P12
-L56      DS    0H
+B58      EQU   P12
+L58      DS    0H
          LA    9,Q12-0(10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
@@ -959,8 +961,8 @@ P13      DS    0H
          MR    0,4
          LR    3,1
          STH   3,10(,2)
-B58      EQU   P13
-L58      DS    0H
+B60      EQU   P13
+L60      DS    0H
          LA    9,Q13-0(10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
@@ -995,8 +997,8 @@ P2       DS    0H
          LA    2,1543
          L     1,=A(DOS#G+8)
          STH   2,0(,1)
-B59      EQU   P2
-L59      DS    0H
+B61      EQU   P2
+L61      DS    0H
          LA    9,Q2-0(10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
@@ -1008,7 +1010,7 @@ R2       EQU   *
 DOS#D    CSECT
 G21      DC    X'1BAD6FF2F593'
 G23      DC    X'1BAD6FF2F588'
-G54      DS    0F
+G56      DS    0F
          DC    XL1'00'
 DOS#G    CSECT
          ENTRY @DOS001

@@ -91,6 +91,7 @@ L8       DS    0H
          AR    2,1
          LH    3,544(,13)
          STC   3,0(,2)
+L11      DS    0H
          LH    15,544(,13)
          C     15,0(,9)
          BC    8,L7
@@ -102,7 +103,7 @@ L7       DS    0H
          S     9,=F'256'
          LA    15,0(,9)
          ST    15,80(,13)
-         L     15,=A(G11)
+         L     15,=A(G12)
          ST    15,84(,13)
          LA    15,6
          ST    15,88(,13)
@@ -333,7 +334,7 @@ R1       EQU   *
 PASLINE  CSECT
          DC    A(0)
 PASDATA  CSECT
-G11      DC    X'C2C74BC4C1E3'
+G12      DC    X'C2C74BC4C1E3'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

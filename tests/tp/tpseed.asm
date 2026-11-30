@@ -92,7 +92,7 @@ L7       DS    0H
          LR    0,10
          L     15,=V(@DICE001)
          BALR  14,15
-K10      EQU   *
+K11      EQU   *
          LR    2,15
          SLR   3,3
          ST    2,80(,13)
@@ -141,6 +141,7 @@ K10      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
+L10      DS    0H
          LH    15,440(,13)
          C     15,0(,9)
          BC    8,L6
@@ -191,7 +192,7 @@ L6       DS    0H
          L     15,=V(P7@WRI)
          BALR  14,15
          LA    2,2
-         L     15,=A(G11)
+         L     15,=A(G12)
          ST    15,80(,13)
          LA    15,2
          ST    15,84(,13)
@@ -219,7 +220,7 @@ L6       DS    0H
          L     15,=V(P7@WRT)
          BALR  14,15
          LA    2,3
-         L     15,=A(G12)
+         L     15,=A(G13)
          ST    15,80(,13)
          LA    15,3
          ST    15,84(,13)
@@ -281,11 +282,11 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K10),F'9'
+         DC    A(K11),F'9'
          DC    A(0)
 PASDATA  CSECT
-G11      DC    X'40AD'
-G12      DC    X'BD40AD'
+G12      DC    X'40AD'
+G13      DC    X'BD40AD'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

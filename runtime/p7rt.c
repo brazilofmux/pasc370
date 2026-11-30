@@ -1304,6 +1304,21 @@ void p7_ocopy(unsigned char *d, const unsigned char *s, int n, int off)
     memmove(d + off + 4, s + off + 4, (size_t)(n - off - 4));
 }
 
+/* Include and Exclude (Borland Pascal 7): element v of set s */
+void p7_sadd(unsigned char *s, int v, int line)
+{
+    if (v < 0 || v > 255)
+        p7_err(8, line);
+    s[v >> 3] |= (unsigned char)(0x80 >> (v & 7));
+}
+
+void p7_sdel(unsigned char *s, int v, int line)
+{
+    if (v < 0 || v > 255)
+        p7_err(8, line);
+    s[v >> 3] &= (unsigned char)~(0x80 >> (v & 7));
+}
+
 void p7_srng(unsigned char *s, int lo, int hi, int line)
 {
     int v;

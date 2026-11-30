@@ -37,7 +37,11 @@ pinned so that the SHA256s in the notes reproduce.
   local is `D(10)`, a program static `D(13)`, `r1`..`r15` registers,
   an `@name` the block's own label; the block stays in one code
   segment (`tests/tp/tpasm370`).
-- The front end at p7 2253c952.
+- Borland Pascal 7's additions (T8): `break` and `continue`, `{$Q+}`,
+  `Include` and `Exclude`, open arrays, `const` parameters,
+  `inherited`, `private`; asm blocks' apostrophe constants pass
+  through as written (`tests/tp7`, held to FPC -Mtp).
+- The front end at p7 d8e2bf9d.
 
 ## 2026-11-30
 

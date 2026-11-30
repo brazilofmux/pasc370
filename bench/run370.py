@@ -89,6 +89,7 @@ def unitplan(src):
     dirs = [os.path.dirname(os.path.abspath(src)),
             os.path.join(os.path.dirname(os.path.abspath(src)), 'units'),
             os.path.join(ROOT, 'tests', 'tp', 'units'),
+            os.path.join(ROOT, 'tests', 'tp7', 'units'),
             os.path.join(ROOT, 'units')]
     order, deps, state = [], {}, {}
     def visit(u):

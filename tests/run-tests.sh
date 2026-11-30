@@ -42,18 +42,23 @@ for src in "$T"/*/*.pas; do
     # first line (TP itself refuses the directive), and they run from
     # that copy, which keeps the line numbers
     case "$d" in
-        */tp|*/tperr)
+        */tp|*/tperr|*/tp7)
             if [ "$CLG" = 1 ]; then echo "skip $n: Turbo, host-linked only"; skip=$((skip + 1)); continue; fi
             mkdir -p "$OUT/tp"
             { printf '{$MODE TURBO}'; cat "$src"; } > "$OUT/tp/$n.pas"
             ;;
     esac
-    psrc="$src"; case "$d" in */tp|*/tperr) psrc="$OUT/tp/$n.pas" ;; esac
+    psrc="$src"; case "$d" in */tp|*/tperr|*/tp7) psrc="$OUT/tp/$n.pas" ;; esac
     # p7's verdict for SLOW-32 that S/370 does not share (fortran)
     if [ -f "$d/$n.skip370" ]; then skip=$((skip + 1)); continue; fi
     err="$d/$n.err"; [ -f "$d/$n.err370" ] && err="$d/$n.err370"
     if [ -f "$err" ]; then
-        "$P/out/pasc370" "$psrc" "$OUT/$n.asm" > "$OUT/$n.msg" 2>&1
+        # a Turbo program that uses units: after their interfaces
+        esrc="$psrc"
+        if python3 -I "$P/bench/run370.py" --streams "$psrc" "$OUT/s.$n" > /dev/null 2>&1; then
+            esrc="$OUT/s.$n/main.pas"
+        fi
+        "$P/out/pasc370" "$esrc" "$OUT/$n.asm" > "$OUT/$n.msg" 2>&1
         if grep -qF -- "$(cat "$err")" "$OUT/$n.msg" &&
            [ "$(tail -1 "$OUT/$n.asm")" != "* pasc370: 0 errors" ]; then
             pass=$((pass + 1))
@@ -88,11 +93,12 @@ while [ $i -lt ${#run[@]} ]; do
     mv "$OUT/job.out" "$OUT/batch$i.job" 2>/dev/null
     i=$((i + 20))
 done
-for arg in "${run[@]}"; do
+for arg in ${run[@]+"${run[@]}"}; do
     src="${arg%%:*}"; n="$(basename "${src%.pas}")"; d="$(dirname "$src")"
     tp=0
     if [ "$d" = "$OUT/tp" ]; then
         tp=1; d="$T/tp"; [ -f "$d/$n.pas" ] || d="$T/tperr"
+        [ -f "$d/$n.pas" ] || d="$T/tp7"
     fi
     N="$(echo "$n" | tr a-z A-Z | tr -cd 'A-Z0-9' | cut -c1-8)"
     exp="$d/$n.exp"; [ -f "$d/$n.exp370" ] && exp="$d/$n.exp370"
