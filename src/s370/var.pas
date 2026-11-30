@@ -16,3 +16,12 @@
    mainlab: integer;   { the main program's code label }
    globsize: integer;  { bytes of program-level variables so far }
    ebc: array [char] of integer;   { a host character's EBCDIC code }
+   cod: text;          { the assembler, held until a routine is complete }
+   nobrk: boolean;     { the next instruction may not begin a segment }
+   labkey, labsg, labgen: array [0..lhash] of integer;  { label -> segment }
+   rserial: integer;   { routines flushed, for labgen }
+   zcnt: integer;      { segment symbols made }
+   segbound: array [1..maxseg] of integer;  { the pc each segment starts at }
+   segsym: array [0..maxseg] of integer;    { its symbol: Z<n>, 0 for P<base> }
+   lbuf: packed array [1..lmax] of char;    { a line read back }
+   llen: integer;

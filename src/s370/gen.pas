@@ -64,7 +64,7 @@ begin
       if o[i] = ' ' then
          i := 9
       else begin
-         write(obj, o[i]);
+         write(cod, o[i]);
          i := i + 1
       end
 end;
@@ -81,37 +81,56 @@ begin
       if c = ' ' then
          i := 9
       else begin
-         if c = '_' then write(obj, '@')
-         else write(obj, upc(c));
+         if c = '_' then write(cod, '@')
+         else write(cod, upc(c));
          i := i + 1
       end
    end
 end;
 
 { an instruction: the operation in column 10, operands from 16 }
+{ a pseudo-operation: no instruction, never the start of a segment }
+procedure wps(o: opname);
+var
+   i, n: integer;
+begin
+   write(cod, '         ');
+   n := 0;
+   for i := 1 to 8 do
+      if o[i] <> ' ' then n := i;
+   for i := 1 to n do write(cod, o[i]);
+   for i := n + 1 to 6 do write(cod, ' ')
+end;
+
+{ an instruction.  Held in cod, its line begins with its offset in the
+  routine, pc, for gflush to place segments by: '!pc ', or '~pc ' when
+  the next instruction must stay in its segment (a branch to *+n) }
 procedure wop(o: opname);
 var
    i, n: integer;
 begin
-   write(obj, '         ');
+   if nobrk then write(cod, '~') else write(cod, '!');
+   nobrk := false;
+   write(cod, pc:1, ' ');
+   write(cod, '         ');
    n := 0;
    for i := 1 to 8 do
       if o[i] <> ' ' then n := i;
-   for i := 1 to n do write(obj, o[i]);
-   for i := n + 1 to 6 do write(obj, ' ')
+   for i := 1 to n do write(cod, o[i]);
+   for i := n + 1 to 6 do write(cod, ' ')
 end;
 
 procedure wlab(n: integer);
 begin
-   write(obj, 'L', n:1)
+   write(cod, 'L', n:1)
 end;
 
 { label n defined here }
 procedure glabel(lab: integer);
 begin
    wlab(lab);
-   write(obj, ' ': 8 - ndigits(lab));
-   writeln(obj, 'DS    0H')
+   write(cod, ' ': 8 - ndigits(lab));
+   writeln(cod, 'DS    0H')
 end;
 
 function gnewlabel: integer;
@@ -134,16 +153,16 @@ procedure gcomment(s: integer);
 var
    k: integer;
 begin
-   write(obj, '* ');
-   for k := 0 to syms[s].len - 1 do write(obj, pool[syms[s].name + k]);
-   writeln(obj)
+   write(cod, '* ');
+   for k := 0 to syms[s].len - 1 do write(cod, pool[syms[s].name + k]);
+   writeln(cod)
 end;
 
 { o r1,r2 }
 procedure rr(o: opname; a, b: integer);
 begin
    wop(o);
-   writeln(obj, a:1, ',', b:1);
+   writeln(cod, a:1, ',', b:1);
    pc := pc + 2
 end;
 
@@ -151,10 +170,10 @@ end;
 procedure rx(o: opname; r, d, x, b: integer);
 begin
    wop(o);
-   write(obj, r:1, ',', d:1);
-   if x <> 0 then writeln(obj, '(', x:1, ',', b:1, ')')
-   else if b <> 0 then writeln(obj, '(,', b:1, ')')
-   else writeln(obj);
+   write(cod, r:1, ',', d:1);
+   if x <> 0 then writeln(cod, '(', x:1, ',', b:1, ')')
+   else if b <> 0 then writeln(cod, '(,', b:1, ')')
+   else writeln(cod);
    pc := pc + 4
 end;
 
@@ -162,7 +181,7 @@ end;
 procedure rf(o: opname; r, v: integer);
 begin
    wop(o);
-   writeln(obj, r:1, ',=F''', v:1, '''');
+   writeln(cod, r:1, ',=F''', v:1, '''');
    pc := pc + 8
 end;
 
@@ -170,7 +189,7 @@ end;
 procedure rs(o: opname; a, c, d, b: integer);
 begin
    wop(o);
-   writeln(obj, a:1, ',', c:1, ',', d:1, '(', b:1, ')');
+   writeln(cod, a:1, ',', c:1, ',', d:1, '(', b:1, ')');
    pc := pc + 4
 end;
 
@@ -178,7 +197,7 @@ end;
 procedure sh(o: opname; r, n: integer);
 begin
    wop(o);
-   writeln(obj, r:1, ',', n:1);
+   writeln(cod, r:1, ',', n:1);
    pc := pc + 4
 end;
 
@@ -186,17 +205,15 @@ end;
 procedure ss(o: opname; d1, n, b1, d2, b2: integer);
 begin
    wop(o);
-   writeln(obj, d1:1, '(', n:1, ',', b1:1, '),', d2:1, '(', b2:1, ')');
+   writeln(cod, d1:1, '(', n:1, ',', b1:1, '),', d2:1, '(', b2:1, ')');
    pc := pc + 6
 end;
 
-{ BC mask,label }
+{ BC mask,label: held as '%pc mask label', for gflush to make far when
+  the label is in another segment }
 procedure bc(mask, lab: integer);
 begin
-   wop('BC      ');
-   write(obj, mask:1, ',');
-   wlab(lab);
-   writeln(obj);
+   writeln(cod, '%', pc:1, ' ', mask:1, ' ', lab:1);
    pc := pc + 4
 end;
 
@@ -226,8 +243,8 @@ procedure grterror(code: integer);
 begin
    rx('L       ', 15, cerr, 0, 13);
    rr('BALR    ', 14, 15);
-   wop('DC      ');
-   writeln(obj, 'AL1(', code:1, '),AL3(', symline:1, ')');
+   wps('DC      ');
+   writeln(cod, 'AL1(', code:1, '),AL3(', symline:1, ')');
    pc := pc + 4
 end;
 
@@ -247,9 +264,9 @@ procedure callc(o: opname);
 begin
    rx('LA      ', 1, cplist, 0, 13);
    wop('L       ');
-   write(obj, '15,=V(');
+   write(cod, '15,=V(');
    wrtname(o);
-   writeln(obj, ')');
+   writeln(cod, ')');
    pc := pc + 8;
    rr('BALR    ', 14, 15)
 end;
@@ -690,7 +707,7 @@ end;
 procedure acon(s: integer; c: char; n: integer);
 begin
    wop('L       ');
-   writeln(obj, s:1, ',=A(', c, n:1, ')');
+   writeln(cod, s:1, ',=A(', c, n:1, ')');
    pc := pc + 8
 end;
 
@@ -771,15 +788,15 @@ begin
    p[2] := reals[i].c2;
    p[3] := reals[i].c1;
    p[4] := reals[i].c0;
-   write(obj, '=X''');
+   write(cod, '=X''');
    for k := 1 to 4 do begin
       h := 4096;
       for j := 1 to 4 do begin
-         write(obj, hex[p[k] div h mod 16 + 1]);
+         write(cod, hex[p[k] div h mod 16 + 1]);
          h := h div 16
       end
    end;
-   write(obj, '''')
+   write(cod, '''')
 end;
 
 { a real x into a floating slot }
@@ -790,9 +807,9 @@ begin
    if x.mode = mconst then begin
       f := getpair;
       wop('LD      ');
-      write(obj, f - 16:1, ',');
+      write(cod, f - 16:1, ',');
       wreal(x.val);
-      writeln(obj);
+      writeln(cod);
       pc := pc + 12
    end else if x.mode = mind then begin
       addrof(x, 1, b, d);
@@ -887,8 +904,9 @@ end;
 procedure gcondval(r, mask: integer);
 begin
    rx('LA      ', r, 1, 0, 0);
+   nobrk := true;
    wop('BC      ');
-   writeln(obj, mask:1, ',*+6');
+   writeln(cod, mask:1, ',*+6');
    pc := pc + 4;
    rr('SLR     ', r, r)
 end;
@@ -984,8 +1002,9 @@ begin
          sh('SRDA    ', 0, 32);
          rr('DR      ', 0, y.r);
          rr('LTR     ', 0, 0);
+         nobrk := true;
          wop('BC      ');
-         writeln(obj, '11,*+6');
+         writeln(cod, '11,*+6');
          pc := pc + 4;
          rr('AR      ', 0, y.r);
          rr('LR      ', x.r, 0)
@@ -1134,6 +1153,187 @@ begin
    rx('ST      ', 15, d, 0, b);
    gjump(ltop);
    glabel(lend)
+end;
+
+{ -------------------------------------------- segments of a routine }
+
+{ A routine's code is held in cod until it is complete; then gflush writes
+  it to obj.  A routine larger than its two code bases reach is cut into
+  segments, each with its own bases and literal pool, entered by loading
+  R12 and R11 afresh: a branch to a label in another segment loads them
+  from the target segment's symbol.  Which segment a label is in is known
+  only once the routine is complete, which is why it is held. }
+
+{ label n is in segment g of this routine }
+procedure labset(n, g: integer);
+var
+   h: integer;
+begin
+   h := n mod lhash;
+   while (labgen[h] = rserial) and (labkey[h] <> n) do h := (h + 1) mod lhash;
+   labgen[h] := rserial;
+   labkey[h] := n;
+   labsg[h] := g
+end;
+
+{ the segment of label n, or -1 if it is not this routine's }
+function labget(n: integer): integer;
+var
+   h, g: integer;
+   done: boolean;
+begin
+   h := n mod lhash;
+   g := -1;
+   done := false;
+   while not done do
+      if labgen[h] <> rserial then done := true
+      else if labkey[h] = n then begin
+         g := labsg[h];
+         done := true
+      end else
+         h := (h + 1) mod lhash;
+   labget := g
+end;
+
+{ the next line of cod into lbuf }
+procedure getline;
+begin
+   llen := 0;
+   while not eoln(cod) do begin
+      if llen < lmax then llen := llen + 1;
+      read(cod, lbuf[llen])
+   end;
+   readln(cod)
+end;
+
+{ the number at lbuf[k] on, k left after it and the blank that ends it }
+function lnum(var k: integer): integer;
+var
+   v: integer;
+begin
+   v := 0;
+   while (k <= llen) and (lbuf[k] >= '0') and (lbuf[k] <= '9') do begin
+      v := v * 10 + (ord(lbuf[k]) - ord('0'));
+      k := k + 1
+   end;
+   k := k + 1;
+   lnum := v
+end;
+
+procedure wsegsym(g: integer);
+begin
+   if segsym[g] = 0 then write(obj, 'P', curbase:1)
+   else write(obj, 'Z', segsym[g]:1)
+end;
+
+{ the start of segment g: the last one's literals, then its bases }
+procedure wsegstart(g: integer);
+var
+   z: integer;
+begin
+   z := segsym[g];
+   writeln(obj, '         BC    15,Y', z:1);
+   writeln(obj, '         LTORG');
+   write(obj, 'Y', z:1);
+   writeln(obj, ' ': 8 - ndigits(z), 'BALR  12,0');
+   writeln(obj, '         DROP  12,11');
+   write(obj, 'Z', z:1);
+   writeln(obj, ' ': 8 - ndigits(z), 'DS    0H');
+   writeln(obj, '         USING Z', z:1, ',12,11');
+   writeln(obj, '         LA    11,2048(,12)');
+   writeln(obj, '         LA    11,2048(,11)')
+end;
+
+procedure gflush;
+var
+   k, p, m, n, g, t, nseg, segpc, nbr, i: integer;
+   prevnob, isinst: boolean;
+begin
+   rserial := rserial + 1;
+   nseg := 0;
+   segsym[0] := 0;
+   { the segments, and the segment of each label }
+   reset(cod);
+   segpc := 0;
+   nbr := 0;
+   prevnob := false;
+   while not eof(cod) do begin
+      getline;
+      if llen > 0 then begin
+         isinst := (lbuf[1] = '!') or (lbuf[1] = '~') or (lbuf[1] = '%');
+         if isinst then begin
+            k := 2;
+            p := lnum(k);
+            if not prevnob then
+               if p - segpc + nbr * farcost > seglimit then begin
+                  if nseg = maxseg then error(103);
+                  nseg := nseg + 1;
+                  zcnt := zcnt + 1;
+                  segbound[nseg] := p;
+                  segsym[nseg] := zcnt;
+                  segpc := p;
+                  nbr := 0
+               end;
+            if lbuf[1] = '%' then nbr := nbr + 1;
+            prevnob := lbuf[1] = '~'
+         end else if llen > 1 then
+            if (lbuf[1] = 'L') and (lbuf[2] >= '0') and (lbuf[2] <= '9') then begin
+               k := 2;
+               labset(lnum(k), nseg)
+            end
+      end
+   end;
+   { the routine, written }
+   reset(cod);
+   g := 0;
+   while not eof(cod) do begin
+      getline;
+      if llen = 0 then
+         writeln(obj)
+      else if (lbuf[1] = '!') or (lbuf[1] = '~') or (lbuf[1] = '%') then begin
+         k := 2;
+         p := lnum(k);
+         if g < nseg then
+            if p = segbound[g + 1] then begin
+               g := g + 1;
+               wsegstart(g)
+            end;
+         if lbuf[1] = '%' then begin
+            m := lnum(k);
+            n := lnum(k);
+            t := labget(n);
+            if (t < 0) or (t = g) then
+               writeln(obj, '         BC    ', m:1, ',L', n:1)
+            else begin
+               if m <> 15 then writeln(obj, '         BC    ', 15 - m:1, ',*+22');
+               writeln(obj, '         L     15,=A(L', n:1, ')');
+               write(obj, '         L     12,=A(');
+               wsegsym(t);
+               writeln(obj, ')');
+               writeln(obj, '         LA    11,2048(,12)');
+               writeln(obj, '         LA    11,2048(,11)');
+               writeln(obj, '         BCR   15,15')
+            end
+         end else begin
+            for i := k to llen do write(obj, lbuf[i]);
+            writeln(obj)
+         end
+      end else if (llen > 2) and (lbuf[1] = '*') and (lbuf[2] = '@') then begin
+         { a statement label: B<n>, the base of its segment, for a goto
+           from an enclosed routine }
+         k := 3;
+         n := lnum(k);
+         t := labget(n);
+         if t < 0 then t := 0;
+         write(obj, 'B', n:1, ' ': 8 - ndigits(n), 'EQU   ');
+         wsegsym(t);
+         writeln(obj)
+      end else begin
+         for i := 1 to llen do write(obj, lbuf[i]);
+         writeln(obj)
+      end
+   end;
+   rewrite(cod)
 end;
 
 { ------------------------------------------------------------------ calls }
@@ -1333,8 +1533,8 @@ begin
    rr('LR      ', 12, 15);
    rx('LA      ', 11, 2048, 0, 12);
    rx('LA      ', 11, 2048, 0, 11);
-   wop('USING   ');
-   writeln(obj, c, base:1, ',12,11')
+   wps('USING   ');
+   writeln(cod, c, base:1, ',12,11')
 end;
 
 { the stack pointer: f bytes below the frame's top }
@@ -1358,9 +1558,9 @@ begin
    curbase := lab;
    pc := 0;
    gcomment(s);
-   write(obj, 'P', lab:1);
-   write(obj, ' ': 8 - ndigits(lab));
-   writeln(obj, 'DS    0H');
+   write(cod, 'P', lab:1);
+   write(cod, ' ': 8 - ndigits(lab));
+   writeln(cod, 'DS    0H');
    rr('LR      ', 1, 10);
    rr('LR      ', 10, 9);
    rx('S       ', 10, cbias, 0, 13);
@@ -1370,9 +1570,11 @@ begin
    gbases('P', lab);
    gsetsp(f);
    rx('CL      ', 9, climit, 0, 13);
+   nobrk := true;
    wop('BC      ');
-   writeln(obj, '10,*+10');
+   writeln(cod, '10,*+10');
    pc := pc + 4;
+   nobrk := true;
    rx('L       ', 15, cstkov, 0, 13);
    rr('BALR    ', 14, 15)
 end;
@@ -1380,12 +1582,11 @@ end;
 { the end of a routine: its literals, and its size checked }
 procedure gendroutine;
 begin
-   wop('LTORG   ');
-   writeln(obj);
-   wop('DROP    ');
-   writeln(obj, '12,11');
-   writeln(obj, '* size ', pc:1);
-   if pc > maxcode then error(103)
+   wps('LTORG   ');
+   writeln(cod);
+   wps('DROP    ');
+   writeln(cod, '12,11');
+   gflush
 end;
 
 procedure gprocexit(isfunc, real: boolean);
@@ -1408,12 +1609,12 @@ begin
    curbase := mainlab;
    inmain := true;
    pc := 0;
-   writeln(obj, '* the main program');
-   writeln(obj, '         ENTRY PASMAIN');
-   write(obj, 'P', mainlab:1);
-   write(obj, ' ': 8 - ndigits(mainlab));
-   writeln(obj, 'DS    0H');
-   writeln(obj, 'PASMAIN  DS    0H');
+   writeln(cod, '* the main program');
+   writeln(cod, '         ENTRY PASMAIN');
+   write(cod, 'P', mainlab:1);
+   write(cod, ' ': 8 - ndigits(mainlab));
+   writeln(cod, 'DS    0H');
+   writeln(cod, 'PASMAIN  DS    0H');
    rs('STM     ', 14, 12, 12, 13);
    gbases('P', mainlab);
    rr('LR      ', 2, 1);
@@ -1431,11 +1632,11 @@ begin
    rx('ST      ', 15, cplist + 12, 0, 13);
    rx('ST      ', 13, cplist + 16, 0, 13);
    wop('L       ');
-   writeln(obj, '15,=A(PASGLOB)');
+   writeln(cod, '15,=A(PASGLOB)');
    pc := pc + 8;
    rx('ST      ', 15, cplist + 20, 0, 13);
    wop('L       ');
-   writeln(obj, '15,=A(GLOBSIZE)');
+   writeln(cod, '15,=A(GLOBSIZE)');
    pc := pc + 8;
    rx('ST      ', 15, cplist + 24, 0, 13);
    callc('p7_init ');
@@ -1466,13 +1667,13 @@ var
    n: integer;
 begin
    n := gnewlabel;
-   writeln(obj, 'PASGLOB  CSECT');
-   write(obj, 'G', n:1);
-   write(obj, ' ': 8 - ndigits(n));
-   writeln(obj, 'DS    0D');
-   wop('DS      ');
-   writeln(obj, size:1, 'X');
-   writeln(obj, 'PASCODE  CSECT');
+   writeln(cod, 'PASGLOB  CSECT');
+   write(cod, 'G', n:1);
+   write(cod, ' ': 8 - ndigits(n));
+   writeln(cod, 'DS    0D');
+   wps('DS      ');
+   writeln(cod, size:1, 'X');
+   writeln(cod, 'PASCODE  CSECT');
    globsize := globsize + (size + 7) div 8 * 8;
    gglobal := n
 end;
@@ -1538,7 +1739,14 @@ begin
 end;
 
 procedure ginit;
+var
+   i: integer;
 begin
+   rewrite(cod);
+   nobrk := false;
+   rserial := 0;
+   for i := 0 to lhash do labgen[i] := 0;
+   zcnt := 0;
    initebc;
    gstatement;
    savtop := 0;
@@ -1549,15 +1757,15 @@ begin
    inmain := false;
    globsize := 0;
    mainlab := gnewlabel;
-   writeln(obj, '* pasc370: ISO 7185 Pascal for S/370');
-   writeln(obj, 'PASCODE  CSECT');
-   writeln(obj, '         ENTRY P7@GO');
-   writeln(obj, 'P7@GO    DS    0H');
-   writeln(obj, '         USING *,15');
-   writeln(obj, '         L     15,=V(@@CRT0)');
-   writeln(obj, '         BR    15');
-   writeln(obj, '         LTORG');
-   writeln(obj, '         DROP  15')
+   writeln(cod, '* pasc370: ISO 7185 Pascal for S/370');
+   writeln(cod, 'PASCODE  CSECT');
+   writeln(cod, '         ENTRY P7@GO');
+   writeln(cod, 'P7@GO    DS    0H');
+   writeln(cod, '         USING *,15');
+   writeln(cod, '         L     15,=V(@@CRT0)');
+   writeln(cod, '         BR    15');
+   writeln(cod, '         LTORG');
+   writeln(cod, '         DROP  15')
 end;
 
 { ------------------------------------------------------ structures, sets }
@@ -1629,7 +1837,7 @@ begin
       if k = n then sh('SLL     ', r, sh2)
       else if n < 32768 then begin
          wop('MH      ');
-         writeln(obj, r:1, ',=H''', n:1, '''');
+         writeln(cod, r:1, ',=H''', n:1, '''');
          pc := pc + 6
       end else begin
          rr('LR      ', 1, r);
@@ -1865,14 +2073,14 @@ end;
 { start a constant in PASDATA, label G<n> }
 procedure dbegin(n: integer);
 begin
-   writeln(obj, 'PASDATA  CSECT');
-   write(obj, 'G', n:1);
-   write(obj, ' ': 8 - ndigits(n))
+   writeln(cod, 'PASDATA  CSECT');
+   write(cod, 'G', n:1);
+   write(cod, ' ': 8 - ndigits(n))
 end;
 
 procedure dend;
 begin
-   writeln(obj, 'PASCODE  CSECT')
+   writeln(cod, 'PASCODE  CSECT')
 end;
 
 { a byte v, as two hex digits }
@@ -1881,7 +2089,7 @@ var
    hex: packed array [1..16] of char;
 begin
    hex := '0123456789ABCDEF';
-   write(obj, hex[v div 16 + 1], hex[v mod 16 + 1])
+   write(cod, hex[v div 16 + 1], hex[v mod 16 + 1])
 end;
 
 { the string in strbuf, as data: a static item }
@@ -1894,14 +2102,14 @@ begin
    for i := 1 to strlen do begin
       if (i - 1) mod 24 = 0 then begin
          if i > 1 then begin
-            writeln(obj, '''');
-            write(obj, '         ')
+            writeln(cod, '''');
+            write(cod, '         ')
          end;
-         write(obj, 'DC    X''')
+         write(cod, 'DC    X''')
       end;
       whex(gchar(strbuf[i]))
    end;
-   if strlen = 0 then writeln(obj, 'DS    0C') else writeln(obj, '''');
+   if strlen = 0 then writeln(cod, 'DS    0C') else writeln(cod, '''');
    dend;
    x.mode := mglob;
    x.adr := n;
@@ -1917,7 +2125,7 @@ var
 begin
    n := gnewlabel;
    dbegin(n);
-   write(obj, 'DC    X''');
+   write(cod, 'DC    X''');
    for i := 0 to 31 do begin
       b := 0;
       p := 128;
@@ -1927,11 +2135,11 @@ begin
       end;
       whex(b);
       if i = 15 then begin
-         writeln(obj, '''');
-         write(obj, '         DC    X''')
+         writeln(cod, '''');
+         write(cod, '         DC    X''')
       end
    end;
-   writeln(obj, '''');
+   writeln(cod, '''');
    dend;
    x.mode := mglob;
    x.adr := n;
@@ -1974,7 +2182,7 @@ begin
    rf('N       ', 14, 7);
    rx('LA      ', 15, 128, 0, 0);
    wop('SRL     ');
-   writeln(obj, '15,0(14)');
+   writeln(cod, '15,0(14)');
    pc := pc + 4;
    rx('STC     ', 15, cscr, 0, 13);
    ss('OC      ', 0, 1, 1, cscr, 13);
@@ -2058,7 +2266,7 @@ begin
    rr('LR      ', 14, x.r);
    rf('N       ', 14, 7);
    wop('SLL     ');
-   writeln(obj, '0,24(14)');
+   writeln(cod, '0,24(14)');
    pc := pc + 4;
    sh('SRL     ', 0, 31);
    gjump(le);
@@ -2171,15 +2379,15 @@ procedure gfloat(f, r: integer);
 begin
    rr('LR      ', 1, r);
    wop('X       ');
-   writeln(obj, '1,=X''80000000''');
+   writeln(cod, '1,=X''80000000''');
    pc := pc + 8;
    rx('ST      ', 1, cscr + 4, 0, 13);
    wop('MVC     ');
-   writeln(obj, cscr:1, '(4,13),=X''4E000000''');
+   writeln(cod, cscr:1, '(4,13),=X''4E000000''');
    pc := pc + 10;
    rx('LD      ', f - 16, cscr, 0, 13);
    wop('SD      ');
-   writeln(obj, f - 16:1, ',=X''4E00000080000000''');
+   writeln(cod, f - 16:1, ',=X''4E00000080000000''');
    pc := pc + 12
 end;
 
@@ -2373,10 +2581,10 @@ var
 begin
    n := gnewlabel;
    dbegin(n);
-   write(obj, 'DC    X''');
+   write(cod, 'DC    X''');
    for i := 0 to pplen[k] - 1 do
       if i < 8 then whex(gchar(upc(parpool[ppname[k] + i])));
-   writeln(obj, '''');
+   writeln(cod, '''');
    dend;
    gla(15, lab);
    parg(0, 15);
@@ -2410,8 +2618,7 @@ var
 begin
    rx('L       ', 1, bias + offsl, 0, 10);
    for k := 1 to level - tlev - 1 do rx('L       ', 1, bias + offsl, 0, 1);
-   if tlev = 0 then acon(15, 'P', mainlab)
-   else acon(15, 'P', syms[active[tlev]].adr);
+   acon(15, 'B', lab);
    acon(14, 'L', lab);
    rr('LR      ', 10, 1);
    rr('LR      ', 12, 15);
@@ -2522,6 +2729,7 @@ end;
 { a statement's label: the stack pointer is set from the frame }
 procedure glabelstmt(lab: integer);
 begin
+   writeln(cod, '*@', lab:1);
    glabel(lab);
    if curdyn = 0 then
       gsetsp(curframe + depth)
@@ -2535,8 +2743,9 @@ end;
   error this may come in the middle of a routine }
 procedure gfinish(n: integer);
 begin
-   writeln(obj, 'PASGLOB  CSECT');
-   writeln(obj, 'GLOBSIZE EQU   *-PASGLOB');
-   writeln(obj, '         END   P7@GO');
-   writeln(obj, '* pasc370: ', n:1, ' errors')
+   writeln(cod, 'PASGLOB  CSECT');
+   writeln(cod, 'GLOBSIZE EQU   *-PASGLOB');
+   writeln(cod, '         END   P7@GO');
+   writeln(cod, '* pasc370: ', n:1, ' errors');
+   gflush
 end;
