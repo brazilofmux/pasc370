@@ -33,6 +33,7 @@
 #include <string.h>
 #include <math.h>
 #include "p7dtoa.h"
+#include "mvs/recovery.h"
 
 typedef struct p7file {
     FILE *fp;
@@ -74,6 +75,7 @@ extern char p7code[] __asm__("PASCODE");
 static p7file *p7_in, *p7_out;
 static p7file *open_files[256];
 static int nopen;
+static int p7_abend(SDWA *sdwa, void *udata);
 
 /* The Pascal stack: the largest of these that the region gives */
 static const int stacksizes[] = { 4194304, 2097152, 1048576, 524288, 262144 };
@@ -102,6 +104,7 @@ char *p7_init(int argc, char **argv, p7file *in, p7file *out,
         exit(12);
     }
     p7spie();
+    estae(ESTAE_CREATE, (void *)p7_abend, 0);
     csave[144 / 4] = BIAS;
     csave[148 / 4] = (int)(stk + 4096);
     csave[152 / 4] = (int)p7errs;
@@ -155,8 +158,45 @@ void p7_finit(p7file *f)
     memset(f, 0, HDR);
 }
 
+/* an abend the program did not catch (out of time, cancelled, a
+   system service failing...): what it wrote goes out first, then the
+   abend goes on to end the step.  Program interrupts are the SPIE
+   exit's (p7_pint) and never get here */
+static int p7_abend(SDWA *sdwa, void *udata)
+{
+    static int busy;
+    unsigned char *c = (unsigned char *)sdwa->SDWACMPC;
+    unsigned sys = (c[0] << 4) | (c[1] >> 4);
+    unsigned usr = ((c[1] & 15) << 8) | c[2];
+    int i;
+    (void)udata;
+    if (busy)
+        return 0;
+    busy = 1;
+    /* closed, not flushed: QSAM writes a block when it fills or at
+       CLOSE, and the close the system does for an abending task loses
+       the last one */
+    for (i = 0; i < nopen; i++) {
+        p7file *f = open_files[i];
+        lout(f, 0);
+        if (f->fp && f->fp != stdin && f->fp != stdout)
+            fclose(f->fp);
+        f->fp = 0;
+    }
+    if (p7_out)
+        lout(p7_out, 0);
+    fclose(stdout);
+    if (sys)
+        fprintf(stderr, "pasc370: the program ended with abend S%03X\n", sys);
+    else
+        fprintf(stderr, "pasc370: the program ended with abend U%04u\n", usr);
+    fclose(stderr);
+    return 0;               /* percolate: the abend ends the step */
+}
+
 void p7_done(void)
 {
+    estae(ESTAE_DELETE, 0, 0);
     while (nopen > 0)
         p7_fcls(open_files[0]);
     if (p7_out)

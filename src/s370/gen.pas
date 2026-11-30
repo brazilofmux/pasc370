@@ -1803,11 +1803,17 @@ begin
    rx('CL      ', 9, climit, 0, 13);
    nobrk := true;
    wop('BC      ');
-   writeln(cod, '10,*+10');
+   writeln(cod, '10,*+14');
    pc := pc + 4;
    nobrk := true;
-   rx('L       ', 15, cstkov, 0, 13);
-   rr('BALR    ', 14, 15)
+   { the error stub with code 25, stack overflow, and this line }
+   rx('L       ', 15, cerr, 0, 13);
+   nobrk := true;
+   rr('BALR    ', 14, 15);
+   nobrk := true;
+   wps('DC      ');
+   writeln(cod, 'AL1(25),AL3(', symline:1, ')');
+   pc := pc + 4
 end;
 
 { the end of a routine: its literals, and its size checked }
