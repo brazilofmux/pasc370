@@ -2347,9 +2347,11 @@ begin
    curdyn := 0;
    gsetsp(mainlab, curlow, 0);
    if turbo then begin
-      { Turbo's ways of writing and its run-time errors; after the
-        frame, since p7_init's result (the stack) came in R15 }
-      rx('LA      ', 15, 1, 0, 0);
+      { Turbo's ways of writing and its run-time errors (2: its reals
+        as the 8087's, $N+); after the frame, since p7_init's result
+        (the stack) came in R15 }
+      if n87 then rx('LA      ', 15, 3, 0, 0)
+      else rx('LA      ', 15, 1, 0, 0);
       rx('ST      ', 15, cplist, 0, 13);
       callc('p7_mode ')
    end
@@ -4058,17 +4060,21 @@ begin
    pargadr(0, s);
    rx('LA      ', 15, cscr + 24, 0, 13);
    parg(1, 15);
+   { the code first, then the value, as Turbo stores them: val(s, i, i)
+     leaves the value }
    if real then begin
       fsave(false);
       callc('p7_valr ');
+      rx('L       ', 1, cscr + 24, 0, 13);
+      wstore(1, c.typ, false, c.r, 0);
       rx('STD     ', 0, 0, 0, v.r);
       fsave(true)
    end else begin
       gcallrt('p7_vali ');
+      rx('L       ', 1, cscr + 24, 0, 13);
+      wstore(1, c.typ, false, c.r, 0);
       wstore(15, v.typ, false, v.r, 0)
    end;
-   rx('L       ', 15, cscr + 24, 0, 13);
-   wstore(15, c.typ, false, c.r, 0);
    freereg(c.r);
    freereg(v.r);
    gfree(s)

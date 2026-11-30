@@ -53,7 +53,15 @@ pinned so that the SHA256s in the notes reproduce.
   PortW, the Dos unit's Registers, Intr and MsDos are gone; Mem,
   absolute at a segment and offset, inline, interrupt routines and the
   Graph, Overlay and Turbo3 units are refused (error 123).
-- The front end at p7 a8f5e0b2.
+- What SWAG's runs found (S3): Val stores its code before its value;
+  a real divided by zero is run-time error 200; `{$N+}` writes reals as
+  the 8087 does (18 digits; HFP's 56 bits give truer last digits than
+  the 8087's double); Truncate cuts a data set short (by writing it
+  again); a DOS path's directories are a data set name's qualifiers and
+  its drive letter is dropped; NUL reads nothing and discards what is
+  written.  Endless recursion was already run-time error 202 here (the
+  stack meets the heap); its message no longer needs the heap.
+- The front end at p7 6d41b187.
 
 ## 2026-11-30
 

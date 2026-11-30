@@ -102,6 +102,7 @@ void *p7_erroraddr __asm__("P7ERADDR") = 0;
    gives it CSAVE and the Pascal stack the last call into C left */
 extern void p7callp(void *proc, int *csave) __asm__("P7CALLP");
 static int *p7_csave;
+static int dying;               /* ending with a run-time error */
 
 /* the exit procedures, each taken off the chain before it is called,
    so that one may put the next back */
@@ -133,6 +134,7 @@ static int p7_argc;
 static char **p7_argv;
 static int fill(p7file *f);
 static void tunname(p7file *f);
+static int rafile(p7file *f);
 void p7_done(void);
 static void *hrealloc(void *p, int n);
 static void hfree(void *p);
@@ -403,6 +405,8 @@ static int wfile(p7file *f, int line)
    data set would need space allocated and its records padded. */
 static void memput(p7file *f, const char *s, int n)
 {
+    if (f->mcap < 0)
+        return;                     /* NUL: written to nothing */
     if (f->mlen + n > f->mcap) {
         while (f->mlen + n > f->mcap)
             f->mcap = f->mcap ? 2 * f->mcap : 1024;
@@ -625,9 +629,12 @@ void p7_page(p7file *f)
    does, reports its errors by Turbo's numbers, and keeps Turbo's strings:
    a length byte, then up to 255 characters, d holding at most max. */
 
+static int n87;          /* $N+: reals written as the 8087's */
+
 void p7_mode(int m)
 {
-    turbo = m;
+    turbo = m & 1;
+    n87 = (m & 2) != 0;
 }
 
 /* Turbo's halt: the files closed, the program ended with return code c */
@@ -644,6 +651,7 @@ void p7_halt(int code)
    then the message, on output, and the return code */
 static void tpfail(int code, int line)
 {
+    dying = 1;
     if (p7_out)
         lout(p7_out, 0);
     p7_exitcode = (short)code;
@@ -830,7 +838,7 @@ void p7_stri(int v, int w, tstr *d, int max)
    times 10^e, the sign in *neg; 0 has all zeros.  On S/370 the double
    is hexadecimal floating point, so the fraction is rounded where its
    40th significant bit falls, and its digits come exactly from p7dtoa. */
-static void tpdigits(double x, char *dg, int *e, int *neg)
+static void tpdigits(double x, char *dg, int *e, int *neg, int round40)
 {
     union { double d; unsigned w[2]; } u;
     unsigned hi, lo, f1, f0, half, mask, drop, lz;
@@ -852,7 +860,9 @@ static void tpdigits(double x, char *dg, int *e, int *neg)
     drop = 16 - lz;                 /* bits below the 40 kept, all in lo */
     half = 1u << (drop - 1);
     mask = (1u << drop) - 1;
-    if ((f0 & mask) > half || ((f0 & mask) == half && (f0 & (half << 1)))) {
+    if (!round40)
+        ;                           /* $N+: the double whole */
+    else if ((f0 & mask) > half || ((f0 & mask) == half && (f0 & (half << 1)))) {
         f0 = (f0 & ~mask) + (mask + 1);
         if (f0 == 0)                /* the carry runs into the top */
             f1++;
@@ -881,14 +891,17 @@ static int tpreal(double x, int w, int d, char *buf)
     char dg[48];
     char v[400];
     int e, neg, n = 0, i, k, p, r, hi, cnt, zero;
-    tpdigits(x, dg, &e, &neg);
+    int sig = n87 ? 18 : 11;
+    tpdigits(x, dg, &e, &neg, !n87);
     zero = dg[0] == '0';
     if (zero)
         neg = 0;                    /* no negative zero */
-    if (d < 0) {
-        int nd = w - 7;
+    if (d < 0 || (n87 && !zero && e >= 36)) {
+        /* E form; $N+ gives a fixed form of 10^36 or more this way too,
+           all 18 digits */
+        int nd = d < 0 ? w - (n87 ? 9 : 7) : sig - 1;
         if (nd < 1) nd = 1;
-        if (nd > 10) nd = 10;
+        if (nd > sig - 1) nd = sig - 1;
         if (dg[nd + 1] >= '5') {
             for (k = nd; k >= 0 && dg[k] == '9'; k--)
                 dg[k] = '0';
@@ -903,14 +916,15 @@ static int tpreal(double x, int w, int d, char *buf)
         buf[n++] = '.';
         for (i = 1; i <= nd; i++)
             buf[n++] = dg[i];
-        n += sprintf(buf + n, "E%c%02d", e < 0 ? '-' : '+', e < 0 ? -e : e);
+        n += sprintf(buf + n, n87 ? "E%c%04d" : "E%c%02d", e < 0 ? '-' : '+',
+                     e < 0 ? -e : e);
         return n;
     }
-    if (d > 11)
-        d = 11;
+    if (d > sig)
+        d = sig;
     r = -d;
-    if (!zero && e - 10 > r)
-        r = e - 10;
+    if (!zero && e - (sig - 1) > r)
+        r = e - (sig - 1);
     hi = (e > 0 ? e : 0) + 1;
     cnt = hi + d + 1;
     if (cnt > (int)sizeof v)
@@ -1244,7 +1258,10 @@ static void *heap_get(int n)
     /* the stack pointer of the Pascal routine calling: the R9 its call
        into C saved in CSAVE (STM 14,12,12(13)) */
     sp = (char *)p7_csave[56 / 4];
-    if (heap_hp + need + GUARD > sp)
+    /* once the program is ending with an error, its stack is done
+       with: the message's line buffer may come from the heap even when
+       the stack had met it (else the error would recur, in C) */
+    if (heap_hp + need + GUARD > sp && !dying)
         p7_err(9, 0);
     b = (unsigned *)heap_hp;
     heap_hp += need;
@@ -1555,6 +1572,8 @@ static int mvsname(const char *s, char *out)
         d[k] = 0;
         if (strcmp(d, "CON") == 0)
             return 1;
+        if (strcmp(d, "NUL") == 0)
+            return 3;
         if (strcmp(d, "PRN") == 0 || strcmp(d, "LPT1") == 0 ||
             strcmp(d, "LPT2") == 0 || strcmp(d, "LPT3") == 0) {
             strcpy(out, "*");
@@ -1572,13 +1591,24 @@ static int mvsname(const char *s, char *out)
             out[n++] = (char)toupper((unsigned char)*s++);
     } else {
         const char *u = userid();
+        /* a DOS path: its drive letter dropped, its directories the
+           data set name's qualifiers (DATA\X.DAT is DATA.X.DAT) */
+        if (k > 2 && isalpha((unsigned char)s[0]) && s[1] == ':') {
+            s += 2;
+            k -= 2;
+        }
+        while (k > 0 && (*s == '\\' || *s == '/')) {
+            s++;
+            k--;
+        }
         if (*u) {
             n = (int)strlen(u);
             memcpy(out, u, (size_t)n);
             out[n++] = '.';
         }
-        for (; k > 0 && n < 56; k--)
-            out[n++] = (char)toupper((unsigned char)*s++);
+        for (; k > 0 && n < 56; k--, s++)
+            out[n++] = *s == '\\' || *s == '/' ? '.'
+                       : (char)toupper((unsigned char)*s);
     }
     out[n] = 0;
     return 0;
@@ -1597,6 +1627,33 @@ void p7_asgn(p7file *f, const tstr *s)
     memcpy(tnames[k].name, s + 1, s[0]);
     tnames[k].name[s[0]] = 0;
     tnames[k].f = f;
+}
+
+/* the name to open file f by, into name (64 bytes): a data set's,
+   quoted, or dd:NAME, or '*' (a SYSOUT data set); 0, or 1 the console,
+   3 NUL */
+static int openname(p7file *f, char *name)
+{
+    const char *tn = turbo ? tname(f) : 0;
+    int i;
+    if (tn) {
+        i = mvsname(tn, name);
+        if (i)
+            return i;
+        if (strncmp(name, "dd:", 3) != 0 && strcmp(name, "*") != 0) {
+            /* a data set by its name: quoted, so that no prefix is put
+               on it again */
+            memmove(name + 1, name, strlen(name) + 1);
+            name[0] = '\'';
+            strcat(name, "'");
+        }
+        return 0;
+    }
+    strcpy(name, "dd:");
+    for (i = 0; i < 8 && f->dd[i] != ' '; i++)
+        name[3 + i] = f->dd[i];
+    name[3 + i] = 0;
+    return 0;
 }
 
 /* writing: 0 reset, 1 rewrite, 2 append (Turbo's).  A Turbo typed or
@@ -1618,24 +1675,25 @@ static void openf(p7file *f, int size, int text, int writing)
         if (f->fp && f->fp != stdin && f->fp != stdout)
             fclose(f->fp);
         f->fp = 0;
-        if (tn) {
-            if (mvsname(tn, name)) {
-                /* Turbo's assign(f, ''): the console */
-                f->fp = writing ? stdout : stdin;
-                goto opened;
-            }
-            if (strncmp(name, "dd:", 3) != 0 && strcmp(name, "*") != 0) {
-                /* a data set by its name: quoted, so that no prefix is
-                   put on it again */
-                memmove(name + 1, name, strlen(name) + 1);
-                name[0] = '\'';
-                strcat(name, "'");
-            }
-        } else {
-            strcpy(name, "dd:");
-            for (i = 0; i < 8 && f->dd[i] != ' '; i++)
-                name[3 + i] = f->dd[i];
-            name[3 + i] = 0;
+        /* what it was before (NUL, in storage) it is not now */
+        f->mem = 0;
+        if (f->mcap < 0)
+            f->mcap = 0;
+        i = openname(f, name);
+        if (i == 1) {
+            /* Turbo's assign(f, ''), or CON: the console */
+            f->fp = writing ? stdout : stdin;
+            goto opened;
+        }
+        if (i == 3) {
+            /* NUL: nothing to read, and what is written goes nowhere */
+            f->mem = 1;
+            f->mlen = f->mpos = 0;
+            if (f->mbuf)
+                hfree(f->mbuf);
+            f->mbuf = 0;
+            f->mcap = -1;
+            goto opened;
         }
         if (both && !writing)       /* FileMode 0: reset reads only */
             f->fp = fopen(name, p7_filemode == 0 ? "rb" : "r+b");
@@ -1662,6 +1720,8 @@ static void openf(p7file *f, int size, int text, int writing)
     } else {
         if (!writing && !f->mem)
             p7_err(24, 0);
+        if (f->mcap < 0)
+            f->mcap = 0;
         f->mem = 1;
         if (writing)
             f->mlen = 0;
@@ -1974,11 +2034,41 @@ void p7_flush(p7file *f)
     }
 }
 
-/* truncate: a sequential data set cannot be cut short in place */
+/* Truncate: a sequential data set cannot be cut short in place, so
+   what lies before the file's place is read, the data set written again
+   with it, and opened for update again there */
 void p7_trnc(p7file *f)
 {
-    (void)f;
-    ioerr(0, 5, 0);
+    char name[64], *b;
+    long pos;
+    if (rafile(f))
+        return;
+    pos = ftell(f->fp);
+    if (openname(f, name) != 0 || pos < 0) {
+        ioerr(0, 5, 0);
+        return;
+    }
+    b = heap_get(pos > 0 ? (int)pos : 1);
+    rewind(f->fp);
+    if ((long)fread(b, 1, (size_t)pos, f->fp) != pos) {
+        hfree(b);
+        ioerr(0, 100, 0);
+        return;
+    }
+    fclose(f->fp);
+    f->fp = fopen(name, "wb");
+    if (f->fp && pos > 0)
+        fwrite(b, 1, (size_t)pos, f->fp);
+    if (f->fp)
+        fclose(f->fp);
+    f->fp = fopen(name, "r+b");
+    hfree(b);
+    if (!f->fp) {
+        f->mode = 0;
+        ioerr(0, 5, 0);
+        return;
+    }
+    fseek(f->fp, pos, SEEK_SET);
 }
 
 /* the open random-access (typed or untyped) file f, or the error */
