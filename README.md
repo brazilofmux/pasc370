@@ -75,10 +75,16 @@ and Stanford Pascal gave an MVS shop of 1979-82.
 ## Using it
 
     make                       # out/pasc370, the cross compiler (needs fpc)
+    make check-asm test        # the host checks CI runs on every platform
     make runtime               # out/rt, the run-time (needs cc370, as370)
     out/pasc370 prog.pas prog.asm
     bench/run370.py prog.pas[:input]   # compile, link, run on TK5
-    make mvs                   # out/mvs: PASC370.xmit, PASCRT.xmit, PASCRT.upd
+    make mvs                   # out/mvs: PASC370.xmit, PASCRT.xmit,
+                               # PASCRT.upd, PASC370.aws (a tape)
+
+Each release carries the cross compiler for Linux, macOS and Windows,
+built and checked by CI on its own platform, and the MVS package, whose
+SHA256s in the notes `make mvs` reproduces (`CHANGES.md`).
 
 Built and tested with Free Pascal 3.2.2 (`-Miso`) as the seed, and
 mvslovers' cc370 1.6.3 with libc370 2.29.2 for the run-time.

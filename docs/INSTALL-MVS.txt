@@ -12,6 +12,9 @@ into out/mvs:
                  libc370
   PASCRT.upd     the same library as IEBUPDTE input, for a system
                  without RECEIVE; either one will do
+  PASC370.aws    both libraries, IEBCOPY unloaded, and PASCLG and PASCC,
+                 on a standard-label tape for Hercules: one IEBCOPY job
+                 installs it all (section 0)
   jcl/PASCLG.jcl the compile-assemble-link-go procedure
   jcl/PASCC.jcl  compile and assemble only, into an object library:
                  for segments
@@ -26,6 +29,42 @@ PASCLG on pasc370's own source; the compiler IFOX00 assembled and IEWL
 linked there compiles the source again to the host's assembler, byte
 for byte.  `CLG=1 tests/run-tests.sh` runs the test programs through
 PASCLG on the guest.
+
+
+0.  Or from tape, on Hercules
+-----------------------------
+
+PASC370.aws is the whole package on a standard-label tape, volume
+PASC70: the compiler's load library and the run-time library, IEBCOPY
+unloaded, then PASCLG and PASCC.  Mount it on a tape drive (from the
+Hercules console, devinit 480 PASC370.aws, with the file where
+Hercules looks) and run one job; then go on at section 3.  Sections 1
+and 2, the XMIT files, are the same libraries the other way.
+
+    //RESTORE  EXEC PGM=IEBCOPY
+    //SYSPRINT DD SYSOUT=*
+    //TAPE1    DD DSN=PASC370.LOAD,UNIT=TAPE,VOL=SER=PASC70,
+    //            LABEL=(1,SL),DISP=OLD
+    //TAPE2    DD DSN=PASC370.PASCRT,UNIT=TAPE,VOL=SER=PASC70,
+    //            LABEL=(2,SL),DISP=OLD
+    //LOADLIB  DD DSN=HERC01.PASC370.LOAD,DISP=(NEW,CATLG),
+    //            UNIT=SYSDA,SPACE=(CYL,(3,1,10))
+    //PASCRT   DD DSN=HERC01.PASC370.PASCRT,DISP=(NEW,CATLG),
+    //            UNIT=SYSDA,SPACE=(CYL,(2,1,100))
+    //SYSUT3   DD UNIT=SYSDA,SPACE=(CYL,(1,1))
+    //SYSIN    DD *
+     COPY INDD=TAPE1,OUTDD=LOADLIB
+     COPY INDD=TAPE2,OUTDD=PASCRT
+    /*
+
+  The libraries take their DCBs from the tape; IEB154I for each
+  member loaded.  The third and fourth files, PASCLG.JCL and PASCC.JCL
+  (FB 80, LABEL=(3,SL) and (4,SL)), are the procedures: IEBGENER them
+  into PROCLIB members, or copy them into a job.  For a new release
+  into the libraries you have, give LOADLIB and PASCRT DISP=OLD (no
+  SPACE) and replace their members: COPY INDD=((TAPE1,R)),OUTDD=LOADLIB,
+  and the same for TAPE2.  bench/tape-test.py runs this job on TK5 and
+  then a program through PASCLG with the libraries it made.
 
 
 1.  Getting the XMIT files aboard

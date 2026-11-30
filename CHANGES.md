@@ -1,0 +1,43 @@
+# Changes
+
+Releases are named for their date.  Each carries the cross compiler
+for Linux, macOS and Windows, built and checked by CI on its own
+platform, and the MVS package, built by `make mvs` with its clock
+pinned so that the SHA256s in the notes reproduce.
+
+## 2026-11-30
+
+The first release.
+
+An ISO 7185 Pascal compiler, level 1, for MVS 3.8j that runs on MVS
+3.8j: PASC370 reads Pascal and writes S/370 assembler for IFOX00 and
+IEWL, and compiles its own source on the guest to the cross compiler's
+bytes.  The front end is p7 (slow32-public, `pascal/`); the S/370 code
+generator and the run-time are this repository's.
+
+- **The language.**  All of ISO 7185 level 1: conformant arrays,
+  procedural parameters, non-local goto, files of any type, sets of 256
+  elements, packed structures and pack/unpack.  The PAT (Pascal-P5's
+  acceptance test) prints P5's own output but for 45 lines EBCDIC and
+  hexadecimal floating point legitimately change, and P5 itself, built
+  by pasc370, runs the PAT on MVS.
+- **The era's extensions**, under `(*$E+*)`, as Pascal/VS and Stanford
+  Pascal had them: `otherwise` in `case`; segments compiled apart
+  (PASCC) and linked with a program, their routines `external`; the
+  `fortran` directive, standard OS linkage to FORTRAN (fort370 or
+  FORTRAN IV), COBOL subprograms or assembler; `reset(f, 'NAME')` and
+  `rewrite(f, 'NAME')` binding any file to a DD.
+- **On MVS.**  Characters are EBCDIC; `real` is long hexadecimal
+  floating point, converted exactly both ways.  Files are DD names; a
+  file of records is FB with LRECL its element's size.  The compiler
+  lists its source on SYSPRINT with each error after its line.  A
+  run-time error names its line and gives a traceback, each caller with
+  the line of its call; an abend still writes what the program wrote.
+  The stack and heap share the region, each checked against the other.
+- **Against Stanford Pascal** (Oct-79, on TK5): faster on a sieve, a
+  record sort and a real loop, level on recursion
+  (`bench/results-2026-11-30.txt`).
+- **The package.**  PASC370.xmit (the compiler), PASCRT.xmit or
+  PASCRT.upd (the run-time as an autocall library), PASC370.aws (all of
+  it on a tape for Hercules), and the procedures PASCLG and PASCC
+  (`docs/INSTALL-MVS.txt`).

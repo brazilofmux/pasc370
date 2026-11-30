@@ -12,7 +12,8 @@
 #   make check      p7's tests compiled here and run on MVS (tk5-run)
 #   make mvs        the MVS package, out/mvs: PASC370.xmit (the compiler as
 #                   a load module) and PASCRT.xmit and PASCRT.upd (the
-#                   run-time as an autocall library; bench/mkrtlib.py)
+#                   run-time as an autocall library; bench/mkrtlib.py),
+#                   and PASC370.aws, all of it on a tape
 
 all: out/pasc370
 
@@ -46,7 +47,12 @@ out/rt/p7stub.o: runtime/p7stub.asm
 	@mkdir -p out/rt
 	$(MVSCLOCK) as370 -o $@ $<
 
-mvs: out/mvs/PASC370.xmit out/mvs/PASCRT.upd
+mvs: out/mvs/PASC370.xmit out/mvs/PASCRT.upd out/mvs/PASC370.aws
+
+# The package on a standard-label tape for Hercules: IEBCOPY loads the
+# libraries from it with no file transfer (bench/mktape.py)
+out/mvs/PASC370.aws: out/mvs/PASC370.xmit out/mvs/PASCRT.upd jcl/PASCLG.jcl jcl/PASCC.jcl bench/mktape.py Makefile
+	python3 -I bench/mktape.py out/mvs/PASC370.aws
 
 # The compiler, compiled by itself (the host build), as an MVS load module
 out/mvs/PASC370.xmit: out/pasc370 runtime
