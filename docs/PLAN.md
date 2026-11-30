@@ -35,6 +35,18 @@ pasc370 has to take all of ISO 7185, which Stanford Pascal does not, and
 run its programs at least as fast. Stanford Pascal on the same system is
 the speed and size oracle.
 
+**The one exception to the era rule.**  The sibling projects (cobc370,
+fort370) hold to what their era had.  Pascal is the exception, by the
+user's ruling (2026-11-30): its front end is one with SLOW-32's p7, and
+holding pasc370 to 1982 would mean forking it or carrying a subset of
+it, which costs more than the language does.  Wirth's language is
+shaped for a small one-pass compiler, so even Turbo Pascal's dialect
+fits an MVS 3.8j region (the self-host shows how much room there is).
+So whatever p7 takes, pasc370 takes: ISO 7185 by default, the era's
+MVS extensions under `(*$E+*)`, and Turbo Pascal under
+`{$MODE TURBO}`.  What truly belongs to a machine (a PC's `Port[]`
+and `Mem[]`, a terminal's Crt unit, `asm` blocks) is each target's own.
+
 ## The target model
 
 - **Characters are EBCDIC** (code page 037). `ord('A')` is 193. A char
