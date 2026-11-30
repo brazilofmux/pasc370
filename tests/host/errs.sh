@@ -8,13 +8,16 @@ P=out/pasc370
 n=0; bad=0
 for f in tests/*/*.pas; do
     b=${f%.pas}
-    case $f in tests/tp/*|tests/tperr/*) continue ;; esac
     e=$b.err; [ -f "$b.err370" ] && e=$b.err370
     [ -f "$e" ] || continue
     # a verdict S/370 does not share (p7's fortran refusal)
     [ -f "$b.skip370" ] && [ ! -f "$b.err370" ] && continue
     n=$((n+1))
-    "$P" "$f" out/errs.asm > out/errs.msg 2>&1
+    src=$f
+    case $f in tests/tp/*|tests/tperr/*)
+        { printf '{$MODE TURBO}'; cat "$f"; } > out/errs.pas; src=out/errs.pas ;;
+    esac
+    "$P" "$src" out/errs.asm > out/errs.msg 2>&1
     if ! tr -d '\r' < out/errs.msg | grep -qF -- "$(tr -d '\r' < "$e")" ||
        [ "$(tail -1 out/errs.asm | tr -d '\r')" = "* pasc370: 0 errors" ]; then
         echo "$f: wanted the message: $(cat "$e")"; sed 's/^/    /' out/errs.msg

@@ -33,6 +33,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <math.h>
+#include <time.h>
 #include "p7dtoa.h"
 #include "mvs/recovery.h"
 
@@ -62,7 +63,10 @@ typedef struct p7file {
 #define HDR 80          /* the bytes before f^: filehdr in src/s370/const.pas */
 
 /* a text file's f^ is a char, a word: its value in the last byte */
-#define CH(f) ((f)->buf[3])
+/* a text file's buffer character: the low-order byte of a word, as an
+   ISO char is; in Turbo mode a char is a byte, the first */
+static int turbo;
+#define CH(f) ((f)->buf[turbo ? 0 : 3])
 
 void p7_err(int code, int line);
 static void memput(struct p7file *f, const char *s, int n);
@@ -79,6 +83,8 @@ static p7file *p7_in, *p7_out;
 static p7file *open_files[256];
 static int nopen;
 static int p7_abend(SDWA *sdwa, void *udata);
+static void fill(p7file *f);
+void p7_done(void);
 static void *hrealloc(void *p, int n);
 static void hfree(void *p);
 
@@ -448,7 +454,7 @@ static void pad(int n, p7file *f)
 
 static void width(int w)
 {
-    if (w < 1)
+    if (w < 1 && !turbo)      /* Turbo takes 0 as "as wide as it needs" */
         p7_err(22, 0);
 }
 
@@ -482,15 +488,19 @@ void p7_wrs(const char *s, int n, int w, p7file *f)
 {
     wfile(f, 0);
     width(w);
-    if (w < n)
+    if (w < n && !turbo)      /* Turbo writes the whole string */
         n = w;
     pad(w - n, f);
     outn(s, n, f);
 }
 
+/* the case is implementation-defined; P5's is kept, and Turbo's */
 void p7_wrb(int b, int w, p7file *f)
 {
-    p7_wrs(b ? "True" : "False", b ? 4 : 5, w, f);
+    if (turbo)
+        p7_wrs(b ? "TRUE" : "FALSE", b ? 4 : 5, w, f);
+    else
+        p7_wrs(b ? "True" : "False", b ? 4 : 5, w, f);
 }
 
 void p7_wln(p7file *f)
@@ -514,6 +524,424 @@ void p7_page(p7file *f)
         lout(f, 0);
         putc('\f', f->fp);
     }
+}
+
+/* ---------------------------------------------------------- Turbo Pascal
+
+   p7's Turbo mode (docs/plans/turbo.md in slow32-public): after p7_init
+   a Turbo program calls p7_mode(1), and the run-time writes as TP 5.5
+   does, reports its errors by Turbo's numbers, and keeps Turbo's strings:
+   a length byte, then up to 255 characters, d holding at most max. */
+
+void p7_mode(int m)
+{
+    turbo = m;
+}
+
+/* Turbo's halt: the files closed, the program ended with return code c */
+void p7_halt(int code)
+{
+    p7_done();
+    exit(code);
+}
+
+/* Turbo Pascal 5.5's generator, held to its own sequences: RandSeed :=
+   RandSeed * 134775813 + 1; random(n) is the high 16 bits mod n, random
+   the seed over 2^32 */
+static unsigned nextseed(int *seed)
+{
+    unsigned s = (unsigned)*seed * 134775813u + 1u;
+    *seed = (int)s;
+    return s;
+}
+
+int p7_rand(int *seed, int n)
+{
+    unsigned s = nextseed(seed);
+    return n == 0 ? 0 : (int)((s >> 16) % (unsigned)(n & 0xFFFF));
+}
+
+double p7_randr(int *seed)
+{
+    return nextseed(seed) / 4294967296.0;
+}
+
+void p7_randz(int *seed)
+{
+    *seed = (int)time(0);
+}
+
+double p7_int(double x)
+{
+    return x < 0 ? -floor(-x) : floor(x);
+}
+
+double p7_frac(double x)
+{
+    return x - p7_int(x);
+}
+
+/* upcase: libc370's toupper knows EBCDIC's three ranges of letters */
+int p7_upc(int c)
+{
+    return toupper(c & 255);
+}
+
+typedef unsigned char tstr;
+
+void p7_sasg(tstr *d, int max, const tstr *s)
+{
+    int n = s[0] < max ? s[0] : max;
+    memmove(d + 1, s + 1, (size_t)n);
+    d[0] = (tstr)n;
+}
+
+void p7_sarr(tstr *d, const char *a, int n)
+{
+    if (n > 255)
+        n = 255;
+    memmove(d + 1, a, (size_t)n);
+    d[0] = (tstr)n;
+}
+
+void p7_scat(tstr *d, const tstr *a, const tstr *b)
+{
+    int na = a[0], nb = b[0];
+    if (na + nb > 255)
+        nb = 255 - na;
+    memmove(d + 1 + na, b + 1, (size_t)nb);
+    if (d != a)
+        memmove(d + 1, a + 1, (size_t)na);
+    d[0] = (tstr)(na + nb);
+}
+
+/* strings compare by their characters' codes: EBCDIC's order here */
+int p7_tcmp(const tstr *a, const tstr *b)
+{
+    int i, n = a[0] < b[0] ? a[0] : b[0];
+    for (i = 1; i <= n; i++)
+        if (a[i] != b[i])
+            return a[i] < b[i] ? -1 : 1;
+    return a[0] - b[0];
+}
+
+int p7_ccmp(int c, const tstr *b)
+{
+    tstr a[2];
+    a[0] = 1;
+    a[1] = (tstr)c;
+    return p7_tcmp(a, b);
+}
+
+void p7_copy(tstr *d, const tstr *s, int i, int n)
+{
+    if (i < 1)
+        i = 1;
+    if (i > s[0] || n < 0)
+        n = 0;
+    else if (n > s[0] - i + 1)
+        n = s[0] - i + 1;
+    memmove(d + 1, s + i, (size_t)n);
+    d[0] = (tstr)n;
+}
+
+int p7_pos(const tstr *sub, const tstr *s)
+{
+    int i, n = sub[0];
+    if (s[0] == 0)
+        return 0;
+    if (n == 0)
+        return 1;           /* TP 5.5's answers, both */
+    for (i = 1; i + n - 1 <= s[0]; i++)
+        if (memcmp(s + i, sub + 1, (size_t)n) == 0)
+            return i;
+    return 0;
+}
+
+void p7_ins(const tstr *x, tstr *d, int max, int i)
+{
+    tstr t[512];
+    int n = d[0], k;
+    if (i < 1)
+        i = 1;
+    if (i > n + 1)
+        i = n + 1;
+    memcpy(t, d + 1, (size_t)(i - 1));
+    memcpy(t + i - 1, x + 1, x[0]);
+    memcpy(t + i - 1 + x[0], d + i, (size_t)(n - i + 1));
+    k = n + x[0];
+    if (k > max)
+        k = max;
+    memcpy(d + 1, t, (size_t)k);
+    d[0] = (tstr)k;
+}
+
+void p7_del(tstr *d, int i, int n)
+{
+    int len = d[0];
+    if (i < 1) {            /* TP 5.5 counts the run from i all the same */
+        n += i - 1;
+        i = 1;
+    }
+    if (i > len || n <= 0)
+        return;
+    if (n > len - i + 1)
+        n = len - i + 1;
+    memmove(d + i, d + i + n, (size_t)(len - i - n + 1));
+    d[0] = (tstr)(len - n);
+}
+
+static void tostr(tstr *d, int max, const char *buf, int n, int w)
+{
+    tstr t[256];
+    int pad = w > n ? w - n : 0, k;
+    if (pad + n > 255)
+        pad = 255 - n;
+    memset(t + 1, ' ', (size_t)pad);
+    memcpy(t + 1 + pad, buf, (size_t)n);
+    k = pad + n;
+    t[0] = (tstr)k;
+    p7_sasg(d, max, t);
+}
+
+void p7_stri(int v, int w, tstr *d, int max)
+{
+    char buf[16];
+    int n = sprintf(buf, "%d", v);
+    tostr(d, max, buf, n, w);
+}
+
+/* The digits of x rounded to TP's 6-byte real, a 40-bit significand
+   (round half to even, as the 8087 TP ran with does): dg[0].dg[1]..dg[40]
+   times 10^e, the sign in *neg; 0 has all zeros.  On S/370 the double
+   is hexadecimal floating point, so the fraction is rounded where its
+   40th significant bit falls, and its digits come exactly from p7dtoa. */
+static void tpdigits(double x, char *dg, int *e, int *neg)
+{
+    union { double d; unsigned w[2]; } u;
+    unsigned hi, lo, f1, f0, half, mask, drop, lz;
+    char digits[260];
+    int nd, decpt, i;
+    u.d = x;
+    hi = u.w[0];
+    lo = u.w[1];
+    f1 = hi & 0xFFFFFFu;            /* the top 24 bits of 56 */
+    f0 = lo;
+    *neg = 0;
+    for (i = 0; i <= 40; i++)
+        dg[i] = '0';
+    *e = 0;
+    if (f1 == 0 && f0 == 0)
+        return;
+    for (lz = 0; lz < 4 && !(f1 & (0x800000u >> lz)); lz++)
+        ;
+    drop = 16 - lz;                 /* bits below the 40 kept, all in lo */
+    half = 1u << (drop - 1);
+    mask = (1u << drop) - 1;
+    if ((f0 & mask) > half || ((f0 & mask) == half && (f0 & (half << 1)))) {
+        f0 = (f0 & ~mask) + (mask + 1);
+        if (f0 == 0)                /* the carry runs into the top */
+            f1++;
+    } else
+        f0 &= ~mask;
+    if (f1 & 0x1000000u) {          /* past 56 bits: a hex digit up */
+        f0 = (f0 >> 4) | (f1 << 28);
+        f1 = (f1 >> 4) & 0xFFFFFFu;
+        hi += 0x01000000u;
+    }
+    nd = p7d_hfp_digits((hi & 0xFF000000u) | f1, f0, digits, &decpt, neg);
+    if (nd > 41)
+        nd = p7d_round_digits(digits, nd, 41, &decpt);
+    for (i = 0; i < nd && i <= 40; i++)
+        dg[i] = digits[i];
+    *e = decpt - 1;
+}
+
+/* Turbo Pascal's real to text, held to TP 5.5's output.  The value is
+   rounded once, half away from zero, at the digit asked for or at its
+   11th significant digit, whichever comes first; a fixed form shows
+   zeros past that.  With no fraction digits given, a field of w shows
+   w - 7 of them in E form, from 1 to 10.  A fixed form shows at most 11. */
+static int tpreal(double x, int w, int d, char *buf)
+{
+    char dg[48];
+    char v[400];
+    int e, neg, n = 0, i, k, p, r, hi, cnt, zero;
+    tpdigits(x, dg, &e, &neg);
+    zero = dg[0] == '0';
+    if (zero)
+        neg = 0;                    /* no negative zero */
+    if (d < 0) {
+        int nd = w - 7;
+        if (nd < 1) nd = 1;
+        if (nd > 10) nd = 10;
+        if (dg[nd + 1] >= '5') {
+            for (k = nd; k >= 0 && dg[k] == '9'; k--)
+                dg[k] = '0';
+            if (k < 0) {
+                dg[0] = '1';
+                e++;
+            } else
+                dg[k]++;
+        }
+        buf[n++] = neg ? '-' : ' ';
+        buf[n++] = dg[0];
+        buf[n++] = '.';
+        for (i = 1; i <= nd; i++)
+            buf[n++] = dg[i];
+        n += sprintf(buf + n, "E%c%02d", e < 0 ? '-' : '+', e < 0 ? -e : e);
+        return n;
+    }
+    if (d > 11)
+        d = 11;
+    r = -d;
+    if (!zero && e - 10 > r)
+        r = e - 10;
+    hi = (e > 0 ? e : 0) + 1;
+    cnt = hi + d + 1;
+    if (cnt > (int)sizeof v)
+        cnt = sizeof v;
+    for (k = 0; k < cnt; k++) {
+        p = hi - k;
+        v[k] = (!zero && p >= r && e - p >= 0 && e - p <= 40) ? dg[e - p] : '0';
+    }
+    p = r - 1;
+    if (!zero && e - p >= 0 && e - p <= 40 && dg[e - p] >= '5') {
+        for (k = hi - r; k >= 0 && v[k] == '9'; k--)
+            v[k] = '0';
+        if (k >= 0)
+            v[k]++;
+    }
+    if (neg)
+        buf[n++] = '-';
+    for (k = 0; k < hi && v[k] == '0'; k++)
+        ;
+    for (; k <= hi; k++)
+        buf[n++] = v[k];
+    if (d > 0) {
+        buf[n++] = '.';
+        for (i = 1; i <= d; i++)
+            buf[n++] = v[hi + i];
+    }
+    return n;
+}
+
+void p7_strr(double x, int w, int dg, tstr *d, int max)
+{
+    char buf[400];
+    int n;
+    if (dg == -2147483647)
+        dg = -1;
+    n = tpreal(x, w, dg, buf);
+    tostr(d, max, buf, n, w);
+}
+
+/* val: a number in s, leading blanks allowed; *code is 0, or the
+   position of the first character that is wrong (and the value 0) */
+int p7_vali(const tstr *s, int *code)
+{
+    int i = 1, n = s[0], neg = 0, any = 0, hex = 0;
+    unsigned v = 0;
+    while (i <= n && s[i] == ' ')
+        i++;
+    if (i <= n && (s[i] == '+' || s[i] == '-'))
+        neg = s[i++] == '-';
+    if (i <= n && s[i] == '$') {
+        hex = 1;
+        i++;
+    }
+    for (; i <= n; i++) {
+        int c = s[i], dgt;
+        if (c >= '0' && c <= '9')
+            dgt = c - '0';
+        else if (hex && c >= 'a' && c <= 'f')
+            dgt = c - 'a' + 10;
+        else if (hex && c >= 'A' && c <= 'F')
+            dgt = c - 'A' + 10;
+        else
+            break;
+        v = v * (hex ? 16u : 10u) + (unsigned)dgt;
+        any = 1;
+    }
+    if (i <= n || !any) {
+        *code = i;
+        return 0;
+    }
+    *code = 0;
+    return neg ? (int)(0u - v) : (int)v;
+}
+
+double p7_valr(const tstr *s, int *code)
+{
+    char dig[260];
+    int i = 1, n = s[0], nd = 0, e10 = 0, neg = 0, digits = 0;
+    unsigned hi, lo;
+    while (i <= n && s[i] == ' ')
+        i++;
+    if (i <= n && (s[i] == '+' || s[i] == '-'))
+        neg = s[i++] == '-';
+    while (i <= n && s[i] >= '0' && s[i] <= '9') {
+        if (nd || s[i] != '0')
+            if (nd < 250) dig[nd++] = (char)(s[i] - '0'); else e10++;
+        i++;
+        digits = 1;
+    }
+    if (i <= n && s[i] == '.') {
+        i++;
+        while (i <= n && s[i] >= '0' && s[i] <= '9') {
+            if (nd || s[i] != '0') {
+                if (nd < 250) { dig[nd++] = (char)(s[i] - '0'); e10--; }
+            } else
+                e10--;
+            i++;
+            digits = 1;
+        }
+    }
+    if (digits && i <= n && (s[i] == 'e' || s[i] == 'E')) {
+        int j = i + 1, ed = 0, eneg = 0, ex = 0;
+        if (j <= n && (s[j] == '+' || s[j] == '-'))
+            eneg = s[j++] == '-';
+        while (j <= n && s[j] >= '0' && s[j] <= '9') {
+            if (ex < 100000) ex = ex * 10 + (s[j] - '0');
+            j++;
+            ed = 1;
+        }
+        if (!ed) {
+            *code = j;
+            return 0;
+        }
+        e10 += eneg ? -ex : ex;
+        i = j;
+    }
+    if (i <= n || !digits) {
+        *code = i;
+        return 0;
+    }
+    *code = 0;
+    if (p7d_hfp_from_digits(dig, nd, e10, neg, &hi, &lo))
+        p7_err(26, 0);
+    return p7d_hfp_make(hi, lo);
+}
+
+/* Turbo's write of a string, padded on the left to w */
+void p7_wrt(const tstr *s, int w, p7file *f)
+{
+    p7_wrs((const char *)s + 1, s[0], w, f);
+}
+
+/* Turbo's read of a string: the characters up to the line end (not
+   taken), at most max of them */
+void p7_rdt(p7file *f, tstr *d, int max)
+{
+    int n = 0;
+    while (n < max) {
+        fill(f);
+        if (f->state == 2 || f->eoln)
+            break;
+        d[++n] = CH(f);
+        f->state = 0;
+    }
+    d[0] = (tstr)n;
 }
 
 void p7_err(int code, int line)
@@ -547,9 +975,26 @@ void p7_err(int code, int line)
         "stack overflow: the stack has met the heap",
         "real too large",
     };
+    /* Turbo Pascal's numbers for the same errors (0: none of its own),
+       held to TP 5.5 where it has them */
+    static const short tpcode[] = {
+        0, 0, 200, 200, 201, 201, 204, 204, 201, 203, 207, 207, 207,
+        105, 104, 100, 2, 106, 106, 215, 207, 0, 0, 0, 2, 202, 205,
+    };
     if (p7_out)
         lout(p7_out, 0);
     fflush(stdout);
+    if (turbo && code > 0 && code < (int)(sizeof tpcode / sizeof tpcode[0])
+        && tpcode[code]) {
+        /* Turbo's message, on output, with the line for its address;
+           the step's return code is Turbo's number */
+        char m[64];
+        int k = sprintf(m, "Runtime error %d at line %d.", tpcode[code], line);
+        p7_wrs(m, k, k, p7_out);
+        p7_wln(p7_out);
+        p7_done();
+        exit(tpcode[code]);
+    }
     fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
             code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
     /* the Pascal routine's registers: those its call into C saved in
@@ -674,10 +1119,21 @@ void p7_schk(const unsigned char *s, int lo, int hi, int line)
    digit, a point, digits, "e", a sign, and the exponent; fixed point is a
    minus if negative, then the digits, d after the point.  Right-justified
    in w. */
+static int tpreal(double x, int w, int d, char *buf);
+
 void p7_wrr(double x, int w, int d, p7file *f)
 {
     char buf[400], mant[260];
     int n, digits, e, neg, ae, k;
+    if (turbo) {
+        if (d == -2147483647)
+            d = -1;
+        n = tpreal(x, w, d, buf);
+        wfile(f, 0);
+        pad(w - n, f);
+        outn(buf, n, f);
+        return;
+    }
     width(w);
     if (d == -2147483647)
         d = -1;

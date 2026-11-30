@@ -1535,6 +1535,9 @@ begin
       w := 0;
       if turbo and (host(x.typ) = tint) and (x.mode <> mconst) then
          w := owntype(x);
+      { loaded at its own width before it is widened: a byte read as an
+        integer reads its neighbour too (on S/370 the wrong end) }
+      if x.mode <> mconst then gload(x);
       x.typ := host(x.typ);
       if x.mode = mconst then begin
          if code = 6 then begin
@@ -2708,12 +2711,7 @@ begin
             if more then getsym
          until not more;
       expect(srbrack, 16);
-      for i := 0 to setsize - 1 do begin
-         v := 0;
-         for n := 7 downto 0 do
-            v := v * 2 + ord(bits[i * 8 + n]);
-         gdatum(1, v)
-      end
+      gdataset(bits)
    end else if typs[t].form = fpointer then begin
       expect(snil, 28);
       gdatum(scalarsize, 0)

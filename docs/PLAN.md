@@ -142,6 +142,13 @@ they must, the compiler saying by name which one a program outgrew.
   fort370 code in `tests/s370/fortcall` (integers, REAL*8, arrays, a char as LOGICAL*1); record files, a file of T
   written FB with LRECL the size of T (`tests/s370/recfile`).  Still to
   come: nothing of P7's list; explicit DD binding is
-  `reset(f, 'NAME')`, Pascal/VS's form (`tests/s370/ddname`).  COBOL subprograms are called with the
+  `reset(f, 'NAME')`, Pascal/VS's form (`tests/s370/ddname`).
+- **Turbo Pascal** (beyond the era, by the user's choice: one front end
+  for SLOW-32 and MVS): p7's Turbo mode, `{$MODE TURBO}`, through its
+  T2 (integers, the everyday language, strings).  On S/370: loads and
+  stores as wide as the type, a narrow value parameter at its word's
+  low-order end, typed constants highest byte first, Turbo's real
+  format rounded on hexadecimal floating point, and its run-time
+  errors and strings.  `tests/tp` and `tests/tperr` pass on MVS.  COBOL subprograms are called with the
   fortran directive (`tests/s370/cobcall`, a cobc370 subprogram).  Turbo Pascal is out
   of scope.

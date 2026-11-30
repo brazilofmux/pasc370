@@ -21,7 +21,13 @@ tmp=out/check-asm.tmp
 n=0; bad=0
 one() {   # source, committed assembler
     n=$((n+1))
-    "$P" "$1" "$tmp.raw" > out/check-asm.msg 2>&1
+    src=$1
+    # Turbo's tests are compiled as the harness runs them: with
+    # {$MODE TURBO} before the first line
+    case $1 in tests/tp/*|tests/tperr/*)
+        { printf '{$MODE TURBO}'; cat "$1"; } > out/check-asm.pas; src=out/check-asm.pas ;;
+    esac
+    "$P" "$src" "$tmp.raw" > out/check-asm.msg 2>&1
     tr -d '\r' < "$tmp.raw" > "$tmp"
     if [ "$(tail -1 "$tmp")" != "* pasc370: 0 errors" ]; then
         echo "$1: does not compile"; sed 's/^/    /' out/check-asm.msg
@@ -35,8 +41,6 @@ one() {   # source, committed assembler
 }
 for f in tests/*/*.pas bench/progs/*.pas; do
     b=${f%.pas}
-    # Turbo's tests: not on S/370 yet
-    case $f in tests/tp/*|tests/tperr/*) continue ;; esac
     [ -f "$b.err" ] || [ -f "$b.err370" ] && continue
     one "$f" "$b.asm"
 done
@@ -55,7 +59,7 @@ elif [ "$h" != "$(cut -d' ' -f1 tests/pasc370.sha256)" ]; then
     echo "out/pasc370.pas: its assembler's SHA256 is $h, not tests/pasc370.sha256's"
     bad=$((bad+1))
 fi
-rm -f "$tmp" "$tmp.raw" out/check-asm.msg
+rm -f "$tmp" "$tmp.raw" out/check-asm.msg out/check-asm.pas
 if [ $update = 1 ]; then echo "check-asm: $n assembler files written"; exit 0; fi
 echo "check-asm: $n programs, $bad differ"
 [ $bad = 0 ]

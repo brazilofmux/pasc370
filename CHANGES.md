@@ -5,6 +5,15 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
+## Unreleased
+
+- **Turbo Pascal 5.5's dialect**, `{$MODE TURBO}`, from p7: Turbo's
+  integers, typed constants, strings and routines, held to TP 5.5's own
+  output (`tests/tp`).  On S/370 the generator loads and stores each
+  type at its width, big-endian, and the run-time writes reals as TP
+  does from exact digits of the hexadecimal float.
+- The front end at p7 ee064e74.
+
 ## 2026-11-30
 
 The first release.

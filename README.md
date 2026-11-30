@@ -72,6 +72,21 @@ and Stanford Pascal gave an MVS shop of 1979-82.
 - A `file of` records is written one element a record, FB with LRECL
   the element's size, for COBOL and the utilities to read.
 
+## Turbo Pascal
+
+p7 also speaks Turbo Pascal 5.5's dialect, and so does pasc370: a
+source that begins `{$MODE TURBO}` is Turbo Pascal, its `$` options
+Turbo's.  Integers are Turbo's (`shortint`, `byte`, `integer`, `word`
+and `longint`: 8, 8, 16, 16 and 32 bits, wrapping as Turbo's do), and
+there are typed constants, `case ... else`, `inc`/`dec`, `shl`/`shr`/
+`xor`, hexadecimal `$` constants, Turbo's strings (`length`, `copy`,
+`pos`, `insert`, `delete`, `str`, `val`, `+`), `halt`, `random` and
+Turbo's way of writing reals and booleans.  Its tests (`tests/tp`,
+`tests/tperr`) expect Turbo Pascal 5.5's own output, recorded from TP
+itself, and pass on MVS but for three lines where EBCDIC legitimately
+differs (`NAME.exp370`).  It is one front end for both: the language
+is the same on SLOW-32 and on MVS 3.8j.
+
 ## Using it
 
     make                       # out/pasc370, the cross compiler (needs fpc)

@@ -33,18 +33,27 @@ pass=0; fail=0; skip=0
 run=()
 for src in "$T"/*/*.pas; do
     n="$(basename "${src%.pas}")"
-    # Turbo's tests (tp, tperr): Turbo mode is not on S/370 yet
-    case "$src" in "$T"/tp/*|"$T"/tperr/*) continue ;; esac
     if [ $# -gt 0 ]; then
         hit=0; for a in "$@"; do [ "$a" = "$n" ] && hit=1; done
         [ $hit = 1 ] || continue
     fi
     d="$(dirname "$src")"
+    # Turbo Pascal's tests: p7 is told so by {$MODE TURBO} before the
+    # first line (TP itself refuses the directive), and they run from
+    # that copy, which keeps the line numbers
+    case "$d" in
+        */tp|*/tperr)
+            if [ "$CLG" = 1 ]; then echo "skip $n: Turbo, host-linked only"; skip=$((skip + 1)); continue; fi
+            mkdir -p "$OUT/tp"
+            { printf '{$MODE TURBO}'; cat "$src"; } > "$OUT/tp/$n.pas"
+            ;;
+    esac
+    psrc="$src"; case "$d" in */tp|*/tperr) psrc="$OUT/tp/$n.pas" ;; esac
     # p7's verdict for SLOW-32 that S/370 does not share (fortran)
     if [ -f "$d/$n.skip370" ]; then skip=$((skip + 1)); continue; fi
     err="$d/$n.err"; [ -f "$d/$n.err370" ] && err="$d/$n.err370"
     if [ -f "$err" ]; then
-        "$P/out/pasc370" "$src" "$OUT/$n.asm" > "$OUT/$n.msg" 2>&1
+        "$P/out/pasc370" "$psrc" "$OUT/$n.asm" > "$OUT/$n.msg" 2>&1
         if grep -qF -- "$(cat "$err")" "$OUT/$n.msg" &&
            [ "$(tail -1 "$OUT/$n.asm")" != "* pasc370: 0 errors" ]; then
             pass=$((pass + 1))
@@ -65,7 +74,7 @@ for src in "$T"/*/*.pas; do
         # a card holds 80 columns: this source cannot go in by DD *
         echo "skip $n: lines past column 80"; skip=$((skip + 1)); continue
     fi
-    arg="$src"; [ -f "$d/$n.inp" ] && arg="$src:$d/$n.inp"
+    arg="$psrc"; [ -f "$d/$n.inp" ] && arg="$psrc:$d/$n.inp"
     run+=("$arg")
 done
 # 10 steps a program; a job takes 255
@@ -81,6 +90,10 @@ while [ $i -lt ${#run[@]} ]; do
 done
 for arg in "${run[@]}"; do
     src="${arg%%:*}"; n="$(basename "${src%.pas}")"; d="$(dirname "$src")"
+    tp=0
+    if [ "$d" = "$OUT/tp" ]; then
+        tp=1; d="$T/tp"; [ -f "$d/$n.pas" ] || d="$T/tperr"
+    fi
     N="$(echo "$n" | tr a-z A-Z | tr -cd 'A-Z0-9' | cut -c1-8)"
     exp="$d/$n.exp"; [ -f "$d/$n.exp370" ] && exp="$d/$n.exp370"
     rc="$(cat "$OUT/$N.rc" 2>/dev/null)"
@@ -91,9 +104,16 @@ for arg in "${run[@]}"; do
         "PASC 0 ASM 0 LKED 0 GO 12") code=2 ;;
         *) code="($rc)" ;;
     esac
+    # a Turbo program ends with its own code: TP's run-time error
+    # number, or halt's
+    case "$tp$rc" in "1cond "*) code=$((10#${rc#cond })) ;; esac
     { cat "$OUT/$N.out" 2>/dev/null; echo "exit $code"; } > "$OUT/$n.got"
-    # the printer path drops trailing blanks: compare without them
-    sed 's/ *$//' "$exp" > "$OUT/$n.want"
+    # the printer path drops trailing blanks: compare without them; TP
+    # gives a run-time error's address, p7 its line
+    rterr='s/(Runtime error [0-9]+) at [^.]*\./\1./'
+    sed -E -e 's/ *$//' -e "$rterr" "$exp" > "$OUT/$n.want"
+    sed -i '' -E "$rterr" "$OUT/$N.out" 2>/dev/null
+    { cat "$OUT/$N.out" 2>/dev/null; echo "exit $code"; } > "$OUT/$n.got"
     sed -i '' 's/ *$//' "$OUT/$n.got"
     # NAME.term: what SYSTERM must say (run-time errors, tracebacks);
     # CLG's harness does not keep SYSTERM
