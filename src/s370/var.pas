@@ -5,6 +5,7 @@
    slotj: array [0..maxslot] of integer;  { its number among its kind }
    ng, nf: integer;    { general and floating slots in use }
    savk: array [1..200] of integer;       { gspill's saved slot kinds }
+   savl: array [1..200] of integer;       { each call's first line }
    savtop: integer;
    labcnt: integer;    { assembly labels made }
    pc: integer;        { bytes of code in this routine, for its size }
@@ -39,6 +40,12 @@
    ncode, ndata, nglob: opname; { the unit's
                          CSECTs: PASCODE, PASDATA, PASGLOB, or a
                          segment's own }
+   ncall: integer;     { the program's calls so far }
+   callk, calll: array [1..maxcall] of integer; { each one's K label
+                         and line }
+   nrt: integer;       { routines in PASRTAB so far }
+   rtlab, rtsym: array [1..maxrt] of integer; { each one's label and
+                         symbol (0: the main program) }
    stdn: integer;      { gstdfile's calls }
    stdsize: integer;   { a standard file's bytes, a multiple of 8 }
    llen: integer;

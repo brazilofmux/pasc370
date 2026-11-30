@@ -65,6 +65,8 @@ and Stanford Pascal gave an MVS shop of 1979-82.
   FPR0, as FORTRAN IV and fort370 return it (`tests/s370/fortcall`).
   A COBOL subprogram is called the same way (`tests/s370/cobcall`,
   compiled by cobc370).
+- A run-time error or program interrupt gives a traceback: the routine,
+  and each caller with the line of its call, as Stanford's did.
 - A `file of` records is written one element a record, FB with LRECL
   the element's size, for COBOL and the utilities to read.
 

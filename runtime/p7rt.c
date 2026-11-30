@@ -97,8 +97,94 @@ static unsigned *freel[NCLASS + 1];  /* by 8-byte size; [0]: larger */
 
 #define BIAS 3072
 
+/* PASRTAB, the program's routines (gen.pas wrtab): a count, then 40
+   bytes each, the first and last address, the name's length and 31
+   bytes of name.  A traceback walks the frames: a frame's R10 is its
+   top less BIAS; at BIAS-20 is its caller's R10, at BIAS-12 its
+   caller's code base R12, which lies in the caller's code. */
+static const unsigned char *rtab;
+static const int *ltab;         /* PASLTAB: return point, line; 0 ends */
+static unsigned main_r10, stk_top;
+
+static const unsigned char *rtfind(unsigned a)
+{
+    int i, n;
+    const unsigned char *e;
+    if (!rtab)
+        return 0;
+    a &= 0xFFFFFFu;
+    n = *(const int *)rtab;
+    for (i = 0, e = rtab + 4; i < n; i++, e += 40)
+        if (a >= *(const unsigned *)e && a < *(const unsigned *)(e + 4))
+            return e;
+    return 0;
+}
+
+/* the line of the call that returns to ret, or 0 */
+static int ltfind(unsigned ret)
+{
+    const int *p;
+    ret &= 0xFFFFFFu;
+    for (p = ltab; p && p[0]; p += 2)
+        if ((unsigned)p[0] == ret)
+            return p[1];
+    return 0;
+}
+
+/* a line of the traceback: routine e, called (if ret) from the call
+   returning to ret, n times in a row */
+static void rtline(const char *how, unsigned ret, long n)
+{
+    const unsigned char *e = ret ? rtfind(ret) : 0;
+    int line = ret ? ltfind(ret) : 0;
+    fprintf(stderr, "pasc370:   %s ", how);
+    if (e)
+        fprintf(stderr, "%.*s", e[8], (const char *)e + 9);
+    else
+        fprintf(stderr, "a routine of a segment");
+    if (line)
+        fprintf(stderr, " at line %d", line);
+    if (n > 1)
+        fprintf(stderr, ", %ld times", n);
+    fprintf(stderr, "\n");
+}
+
+static void traceback(unsigned r10, unsigned r12)
+{
+    const unsigned char *e;
+    unsigned ret, last = 0;
+    long n = 0;
+    int lines = 0;
+    e = rtfind(r12);
+    fprintf(stderr, "pasc370:   in ");
+    if (e)
+        fprintf(stderr, "%.*s\n", e[8], (const char *)e + 9);
+    else
+        fprintf(stderr, "a routine of a segment\n");
+    while (r10 != main_r10) {
+        if (r10 + BIAS < (unsigned)heap_lo || r10 + BIAS > stk_top || (r10 & 3))
+            return;
+        /* the frame's caller: where it returns to (R14 at BIAS-4) */
+        ret = *(unsigned *)(r10 + BIAS - 4) & 0xFFFFFFu;
+        r10 = *(unsigned *)(r10 + BIAS - 20);
+        if (n > 0 && ret == last) {
+            n++;
+            continue;
+        }
+        if (n > 0 && ++lines <= 20)
+            rtline("called from", last, n);
+        last = ret;
+        n = 1;
+    }
+    if (n > 0 && ++lines <= 20)
+        rtline("called from", last, n);
+    if (lines > 20)
+        fprintf(stderr, "pasc370:   ... %d more\n", lines - 20);
+}
+
 char *p7_init(int argc, char **argv, p7file *in, p7file *out,
-              int *csave, char *glob, int globsize)
+              int *csave, char *glob, int globsize,
+              const unsigned char *routines, const int *lines)
 {
     char *stk = 0;
     int size = 0, area[2];
@@ -136,7 +222,11 @@ char *p7_init(int argc, char **argv, p7file *in, p7file *out,
     out->mode = 2;
     out->text = 1;
     out->size = 1;
-    return (char *)(((unsigned)(stk + size)) & ~7u);
+    rtab = routines;
+    ltab = lines;
+    stk_top = ((unsigned)(stk + size)) & ~7u;
+    main_r10 = stk_top - BIAS;
+    return (char *)stk_top;
 }
 
 void p7_fbind(p7file *f, int k, const char *name, int n)
@@ -442,6 +532,10 @@ void p7_err(int code, int line)
     fflush(stdout);
     fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
             code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
+    /* the Pascal routine's registers: those its call into C saved in
+       CSAVE (STM 14,12,12(13)) */
+    if (p7_csave)
+        traceback((unsigned)p7_csave[60 / 4], (unsigned)p7_csave[68 / 4]);
     exit(12);
 }
 
@@ -464,6 +558,7 @@ void p7_pint(int code, char *inst, unsigned *regs)
             (unsigned)(inst - p7code));
     for (i = 0; i < 16; i++)
         fprintf(stderr, "R%-2d %08X%s", i, regs[i], i % 4 == 3 ? "\n" : "  ");
+    traceback(regs[10], regs[12]);
     exit(12);
 }
 

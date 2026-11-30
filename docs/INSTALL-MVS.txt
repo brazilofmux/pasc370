@@ -155,7 +155,16 @@ long; constants and input are converted exactly, rounded to nearest.
 A run-time error (a range check, a nil pointer, a case with no match,
 reading past the end of a file...) is reported on SYSTERM with its
 source line, and ends the step with code 12.  A program interrupt is
-reported the same way, with its code and the registers.  A stack
+reported the same way, with its code and the registers.  Either way a
+traceback follows, as Stanford Pascal's run-time gave one:
+
+    pasc370: run-time error at line 5: index out of range
+    pasc370:   in INNER
+    pasc370:   called from MIDDLE at line 9, 3 times
+    pasc370:   called from OUTER at line 13
+    pasc370:   called from the main program at line 17
+
+(the routines a segment holds are named as such, without a line).  A stack
 overflow names the line of the routine that found it.  An abend the
 program cannot catch (out of CPU time, S322; cancelled, S222) still
 ends the step with that abend, but what the program wrote goes out

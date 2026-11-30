@@ -11,6 +11,8 @@
    offspill = -40;     {        slot i's home: offspill - 8 * i,
                          for the first nhome slots; a deeper slot's
                          home is below the locals }
+   maxrt = 4000;       { routines named in PASRTAB, for tracebacks }
+   maxcall = 20000;    { calls with an entry in PASLINE }
    nhome = 8;          { the homes above the locals }
    ngpr = 7;           { general registers for expressions: R2 .. R8 }
    nfpr = 4;           { floating registers for expressions: 0 2 4 6 }

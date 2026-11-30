@@ -1376,6 +1376,8 @@ begin
       writeln(obj, '         ENTRY P7@INPUT,P7@OUTPT');
       writeln(obj, 'P7@INPUT DS    ', stdsize:1, 'X');
       writeln(obj, 'P7@OUTPT DS    ', stdsize:1, 'X');
+      writeln(obj, 'PASLINE  CSECT');
+      writeln(obj, 'PASLTAB  DS    0F');
       writeln(obj, 'PASCODE  CSECT');
       writeln(obj, 'P7@GO    DS    0H');
       writeln(obj, '         USING *,15');
@@ -1531,6 +1533,7 @@ begin
    end;
    savtop := savtop + 1;
    savk[savtop] := rh;
+   savl[savtop] := prevline;
    save := savtop;
    mark := depth;
    gstatement
@@ -1637,6 +1640,23 @@ begin
    end else acon(r, 'P', syms[s].adr)
 end;
 
+{ a Pascal call's return point and its line, in PASLINE, for a
+  traceback to say where a routine was called from }
+procedure gretmark(line: integer);
+var
+   n: integer;
+begin
+   if not unitmode and (ncall < maxcall) then begin
+      n := gnewlabel;
+      write(cod, 'K', n:1);
+      write(cod, ' ': 8 - ndigits(n));
+      writeln(cod, 'EQU   *');
+      ncall := ncall + 1;
+      callk[ncall] := n;
+      calll[ncall] := line
+   end
+end;
+
 function ischar(t: integer): boolean;
 begin
    if typs[t].form = fsubr then t := typs[t].base;
@@ -1699,6 +1719,7 @@ begin
       gstatlink(body);
       gentry(15, s);
       rr('BALR    ', 14, 15);
+      gretmark(savl[save]);
       gaftercall(n, save, mark)
    end
 end;
@@ -1770,8 +1791,19 @@ begin
    end
 end;
 
+{ a routine for PASRTAB: its label, and its symbol or 0 for main }
+procedure rtenter(s, lab: integer);
+begin
+   if nrt < maxrt then begin
+      nrt := nrt + 1;
+      rtlab[nrt] := lab;
+      rtsym[nrt] := s
+   end
+end;
+
 procedure gprocentry(s, lab, nw, lowest: integer);
 begin
+   rtenter(s, lab);
    curlow := -((-lowest + 7) div 8 * 8);
    maxrh := 0;
    curlab := lab;
@@ -1827,6 +1859,11 @@ begin
    write(cod, ' ': 8 - ndigits(curlab));
    writeln(cod, 'EQU   ', bias + curlow - 8 * n:1);
    writeln(cod, '         LTORG');
+   { the routine's end, for PASRTAB }
+   write(cod, 'R', curlab:1);
+   write(cod, ' ': 8 - ndigits(curlab));
+   writeln(cod, 'EQU   *');
+
    wps('DROP    ');
    writeln(cod, '12,11');
    gflush
@@ -1847,6 +1884,7 @@ end;
   the Pascal stack }
 procedure gmainentry(inlab, outlab: integer);
 begin
+   rtenter(0, mainlab);
    curbase := mainlab;
    inmain := true;
    pc := 0;
@@ -1881,6 +1919,14 @@ begin
    writeln(cod, '15,=A(GLOBSIZE-', csavesz:1, ')');
    pc := pc + 8;
    rx('ST      ', 15, cplist + 24, 0, 13);
+   wop('L       ');
+   writeln(cod, '15,=A(PASRTAB)');
+   pc := pc + 8;
+   rx('ST      ', 15, cplist + 28, 0, 13);
+   wop('L       ');
+   writeln(cod, '15,=A(PASLTAB)');
+   pc := pc + 8;
+   rx('ST      ', 15, cplist + 32, 0, 13);
    callc('p7_init ');
    { the main program's frame: the header and the slots' homes }
    rr('LR      ', 9, 15);
@@ -2014,7 +2060,9 @@ begin
    ndata := 'PASDATA ';
    nglob := 'PASGLOB ';
    stdn := 0;
-   stdsize := 0
+   stdsize := 0;
+   nrt := 0;
+   ncall := 0
 end;
 
 { input (first) and output, size bytes each: their item addresses.
@@ -2966,6 +3014,7 @@ begin
    rx('L       ', 15, 0, 0, 1);
    rx('L       ', 0, 4, 0, 1);
    rr('BALR    ', 14, 15);
+   gretmark(savl[save]);
    gaftercall(n, save, mark)
 end;
 
@@ -3056,7 +3105,41 @@ end;
 
 { the end: the size of the program-level variables, and END.  After an
   error this may come in the middle of a routine }
+{ PASRTAB, the routines for a traceback: their count, then for each
+  its first and last address and its name, a length and 31 bytes }
+procedure wrtab;
+var
+   i, k, n, s: integer;
+   nm: packed array [1..31] of char;
+begin
+   wsect(ndata);
+   writeln(cod, 'PASRTAB  DC    F''', nrt:1, '''');
+   for i := 1 to nrt do begin
+      s := rtsym[i];
+      for k := 1 to 31 do nm[k] := ' ';
+      if s = 0 then begin
+         nm := 'the main program               ';
+         n := 16
+      end else begin
+         n := syms[s].len;
+         if n > 31 then n := 31;
+         for k := 1 to n do nm[k] := upc(pool[syms[s].name + k - 1])
+      end;
+      writeln(cod, '         DC    A(P', rtlab[i]:1, ',R', rtlab[i]:1,
+              '),AL1(', n:1, ')');
+      write(cod, '         DC    X''');
+      for k := 1 to 16 do whex(gchar(nm[k]));
+      writeln(cod, '''');
+      write(cod, '         DC    X''');
+      for k := 17 to 31 do whex(gchar(nm[k]));
+      writeln(cod, '''')
+   end;
+   wsect(ncode)
+end;
+
 procedure gfinish(n: integer);
+var
+   k: integer;
 begin
    { a Pascal program cannot set its step's return code; the assembler
      can, so a compile that failed fails its assembly too, and a
@@ -3066,6 +3149,15 @@ begin
               ' ERRORS''');
    if unitmode then writeln(cod, '         END')
    else begin
+      wrtab;
+      { the calls' return points and lines, all at the end: a CSECT
+        switch at each call, or each routine, is more changes of
+        origin than IEWL takes }
+      writeln(cod, 'PASLINE  CSECT');
+      for k := 1 to ncall do
+         writeln(cod, '         DC    A(K', callk[k]:1, '),F''',
+                 calll[k]:1, '''');
+      writeln(cod, '         DC    A(0)');
       writeln(cod, 'PASGLOB  CSECT');
       writeln(cod, 'GLOBSIZE EQU   *-PASGLOB');
       writeln(cod, '         END   P7@GO')
