@@ -87,7 +87,9 @@ library), or, with the source in the job:
     ...the program's input, if it reads any...
     /*
 
-Steps: PASC (PASC370; its listing and messages on SYSPRINT), ASM
+Steps: PASC (PASC370; on SYSPRINT the source listed with its line
+numbers, each error after the line it concerns; (*$L-*) stops the
+listing, (*$L+*) starts it again), ASM
 (IFOX00), LKED (IEWL, SYSLIB PASCRT), GO.  A compile with errors lists
 them on PASC's SYSPRINT and ends ASM with RC 12 (an MNOTE the compiler
 writes), so LKED and GO do not run.

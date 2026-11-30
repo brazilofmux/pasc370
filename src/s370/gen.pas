@@ -2056,6 +2056,10 @@ begin
    globsize := 0;
    mainlab := gnewlabel;
    started := false;
+   { on MVS (an EBCDIC host) the compiler lists its source on SYSPRINT,
+     as the era's compilers did; a cross compiler on an ASCII host
+     lists only when an L+ option asks }
+   listing := ord('A') = 193;
    ncode := 'PASCODE ';
    ndata := 'PASDATA ';
    nglob := 'PASGLOB ';
