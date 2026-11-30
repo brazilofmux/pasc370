@@ -16,6 +16,8 @@ P7STUB   CSECT
          ENTRY P7ERRS
          ENTRY P7STKOV
          ENTRY P7SPIE
+         ENTRY P7GETV
+         ENTRY P7FREEM
          USING P7ERRS,15
 P7ERRS   SLR   0,0
          IC    0,0(,14)
@@ -72,6 +74,33 @@ PIEXIT   DS    0H
          LA    1,PIPARM
          L     15,=V(P7@PINT)
          BALR  14,15                 never returns
+*
+* P7GETV(int area[2]): the largest area of 256K to 16M the region has,
+* its address in area[0] and its length in area[1]; R15 0, or 4 when
+* there is not even 256K.  A variable GETMAIN, which neither probes nor
+* touches the storage.
+P7GETV   STM   14,12,12(13)
+         LR    12,15
+         USING P7GETV,12
+         L     2,0(,1)
+         GETMAIN VC,LA=GVLIST,A=(2)
+         L     14,12(,13)
+         LM    0,12,20(13)
+         BR    14
+GVLIST   DC    F'262144',X'00FFFFF8'
+         DROP  12
+*
+* P7FREEM(char *addr, int len): FREEMAIN part of what P7GETV got
+P7FREEM  STM   14,12,12(13)
+         LR    12,15
+         USING P7FREEM,12
+         L     0,4(,1)
+         L     1,0(,1)
+         FREEMAIN R,LV=(0),A=(1)
+         LM    14,12,12(13)
+         SR    15,15
+         BR    14
+         DROP  12
 *
 PICA     DC    X'00'                 the program mask: all off
          DC    AL3(PIEXIT)           the exit

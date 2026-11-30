@@ -1,0 +1,11 @@
+# Lines of P5's PAT run (tests/run-p5.sh: pcom and pint built by
+# pasc370, on MVS) that may differ from P5's recorded run, by line of
+# P5's output.  Each is P5 taking its host to be little-endian: pcom
+# pushes a boolean, char, enumeration or small subrange as an integer
+# and the callee (or read) addresses its first byte, the low-order one
+# there and the high-order one on S/370.  Not pasc370's doing: the same
+# lines are right in pasc370's own run of the PAT (run-pat.sh).
+1213  File21: read of an integer into a one-byte subrange variable
+1248  junk8's boolean, char, enumeration and subrange value parameters
+1271  ProcedureFunction8: a char passed through a functional parameter
+1278  ProcedureFunction15: a one-byte value parameter

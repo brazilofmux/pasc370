@@ -47,3 +47,13 @@ overflow in its 4M stack (76s, about 40,000 frames deep; it overflowed at
 compile once (/ /) and underscores are translated; the rest use
 Stanford's dialect: PRD/PRR/QRR, ALFA, "comments", hex constants,
 %include.
+
+Later the same day: the stack and heap share the largest area the region
+has (a variable GETMAIN, less 512K for libc370), as Stanford's did;
+before, the stack was a fixed 4M and new took what libc370's malloc had
+left.  Pascal-P5's pcom, built by pasc370, ran out of heap compiling the
+PAT that way and now does not.  Probing the region with malloc instead
+of GETMAIN VC cost 0.02s a run and 0.37s on the self-compile; GETMAIN
+VC costs nothing measurable: sieve 3.51, fib 0.07, realsum 0.12, strs
+0.08.  The self-compile is 5.13s on a source 10% longer than the 4.70s
+one (the era's extensions).

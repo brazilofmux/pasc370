@@ -166,7 +166,11 @@ first, its last line too, and SYSTERM says which abend it was.
 ----------
 
   REGION      8192K for PASC370: its tables take 3.6M of its stack.  A
-              program's stack is 4M if the region has it, less if not.
+              program's stack and heap share the largest area the
+              region has but 512K (left to the C library for buffers):
+              the stack grows down from its top, the heap up from its
+              bottom, and the run stops with an error when they meet,
+              whichever is growing.
   source      read to column 80: a deck must not carry sequence
               numbers in 73-80.  pasc370's own source keeps to 72.
   routines    any size: the code generator cuts what two base

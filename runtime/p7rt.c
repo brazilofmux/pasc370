@@ -70,43 +70,59 @@ static void lout(struct p7file *f, int nl);
 extern void p7errs(void) __asm__("P7ERRS");
 extern void p7stkov(void) __asm__("P7STKOV");
 extern void p7spie(void) __asm__("P7SPIE");
+extern int p7getv(int *area) __asm__("P7GETV");
+extern void p7freem(char *addr, int len) __asm__("P7FREEM");
 extern char p7code[] __asm__("PASCODE");
 
 static p7file *p7_in, *p7_out;
 static p7file *open_files[256];
 static int nopen;
 static int p7_abend(SDWA *sdwa, void *udata);
+static void *hrealloc(void *p, int n);
+static void hfree(void *p);
 
-/* The Pascal stack: the largest of these that the region gives */
-static const int stacksizes[] = { 4194304, 2097152, 1048576, 524288, 262144 };
+/* The stack and the heap share one area, as Stanford Pascal's did: the
+   largest block the region gives, less RESERVE for libc370 (its file
+   buffers, its messages).  The stack grows down from the top; the heap
+   up from the bottom, its blocks kept on free lists by size when
+   disposed.  Each side checks the other: a routine's prologue against
+   CSAVE's limit word, which new keeps GUARD above the heap's top, and
+   new against the stack pointer the call into C saved in CSAVE. */
+#define RESERVE (512 * 1024)
+#define GUARD 1024
+#define NCLASS 128              /* blocks to 1K have a free list each */
+static char *heap_hp, *heap_lo;
+static int *p7_csave;
+static unsigned *freel[NCLASS + 1];  /* by 8-byte size; [0]: larger */
 
 #define BIAS 3072
 
 char *p7_init(int argc, char **argv, p7file *in, p7file *out,
               int *csave, char *glob, int globsize)
 {
-    int i;
     char *stk = 0;
-    int size = 0;
+    int size = 0, area[2];
     (void)argc;
     (void)argv;
     if (globsize > 0)
         memset(glob, 0, (size_t)globsize);
-    for (i = 0; i < (int)(sizeof stacksizes / sizeof stacksizes[0]); i++) {
-        stk = malloc((size_t)stacksizes[i]);
-        if (stk) {
-            size = stacksizes[i];
-            break;
-        }
+    /* the largest area the region has; its first RESERVE bytes go back
+       to libc370 */
+    if (p7getv(area) == 0 && area[1] - RESERVE >= 262144) {
+        p7freem((char *)area[0], RESERVE);
+        stk = (char *)area[0] + RESERVE;
+        size = area[1] - RESERVE;
     }
     if (!stk) {
         fprintf(stderr, "pasc370: no room for the stack\n");
         exit(12);
     }
+    heap_lo = heap_hp = (char *)(((unsigned)stk + 7) & ~7u);
+    p7_csave = csave;
     p7spie();
     estae(ESTAE_CREATE, (void *)p7_abend, 0);
     csave[144 / 4] = BIAS;
-    csave[148 / 4] = (int)(stk + 4096);
+    csave[148 / 4] = (int)(heap_hp + GUARD);
     csave[152 / 4] = (int)p7errs;
     csave[156 / 4] = (int)p7stkov;
     p7_in = in;
@@ -146,9 +162,9 @@ void p7_fcls(p7file *f)
     if (f->fp && f->fp != stdin && f->fp != stdout)
         fclose(f->fp);
     if (f->lbuf)
-        free(f->lbuf);
+        hfree(f->lbuf);
     if (f->mbuf)
-        free(f->mbuf);
+        hfree(f->mbuf);
     forget(f);
     memset(f, 0, HDR);
 }
@@ -218,7 +234,7 @@ static void memput(p7file *f, const char *s, int n)
     if (f->mlen + n > f->mcap) {
         while (f->mlen + n > f->mcap)
             f->mcap = f->mcap ? 2 * f->mcap : 1024;
-        f->mbuf = realloc(f->mbuf, (size_t)f->mcap);
+        f->mbuf = hrealloc(f->mbuf, f->mcap);
         if (!f->mbuf)
             p7_err(9, 0);
     }
@@ -270,7 +286,7 @@ static void lroom(p7file *f, int n)
     if (n > f->lcap) {
         while (n > f->lcap)
             f->lcap = f->lcap ? 2 * f->lcap : 256;
-        f->lbuf = realloc(f->lbuf, (size_t)f->lcap);
+        f->lbuf = hrealloc(f->lbuf, f->lcap);
         if (!f->lbuf)
             p7_err(9, 0);
     }
@@ -402,7 +418,7 @@ void p7_err(int code, int line)
         "nil pointer dereferenced",
         "dispose of nil",
         "set element out of range",
-        "out of memory",
+        "out of memory: the heap has met the stack",
         "ln of a number not greater than zero",
         "sqrt of a negative number",
         "round of a number too large",
@@ -418,7 +434,7 @@ void p7_err(int code, int line)
         "field width less than 1",
         "fraction digits less than 1",
         "reset of a file never written",
-        "stack overflow",
+        "stack overflow: the stack has met the heap",
         "real too large",
     };
     if (p7_out)
@@ -451,19 +467,72 @@ void p7_pint(int code, char *inst, unsigned *regs)
     exit(12);
 }
 
+static void *heap_get(int n)
+{
+    unsigned need = ((unsigned)(n > 0 ? n : 1) + 7 & ~7u) + 8;
+    unsigned k = need / 8;
+    unsigned *b, **pp;
+    char *sp;
+    if (k <= NCLASS && freel[k]) {
+        b = freel[k];
+        freel[k] = (unsigned *)b[1];
+        return b + 2;
+    }
+    if (k > NCLASS)
+        for (pp = &freel[0]; *pp; pp = (unsigned **)&(*pp)[1])
+            if ((*pp)[0] == need) {
+                b = *pp;
+                *pp = (unsigned *)b[1];
+                return b + 2;
+            }
+    /* the stack pointer of the Pascal routine calling: the R9 its call
+       into C saved in CSAVE (STM 14,12,12(13)) */
+    sp = (char *)p7_csave[56 / 4];
+    if (heap_hp + need + GUARD > sp)
+        p7_err(9, 0);
+    b = (unsigned *)heap_hp;
+    heap_hp += need;
+    p7_csave[148 / 4] = (int)(heap_hp + GUARD);
+    b[0] = need;
+    return b + 2;
+}
+
 void *p7_new(int n)
 {
-    void *p = malloc(n > 0 ? (size_t)n : 1);
+    return heap_get(n);
+}
+
+/* the run-time's own buffers (a text line, a temporary file) live on
+   the same heap, not libc370's: its share of the region is small */
+static void hfree(void *p)
+{
+    unsigned *b = (unsigned *)p - 2;
+    unsigned k;
     if (!p)
-        p7_err(9, 0);
-    return p;
+        return;
+    k = b[0] / 8;
+    if (k > NCLASS)
+        k = 0;
+    b[1] = (unsigned)freel[k];
+    freel[k] = b;
+}
+
+static void *hrealloc(void *p, int n)
+{
+    void *q = heap_get(n);
+    if (p) {
+        unsigned old = ((unsigned *)p)[-2] - 8;
+        memcpy(q, p, old < (unsigned)n ? old : (size_t)n);
+        hfree(p);
+    }
+    return q;
 }
 
 void p7_disp(void *p, int line)
 {
     if (!p)
         p7_err(7, line);
-    free(p);
+    hfree(p);
 }
 
 void p7_srng(unsigned char *s, int lo, int hi, int line)

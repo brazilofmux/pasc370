@@ -25,6 +25,10 @@ run-time are new here.
 - **The PAT** (Pascal-P5's acceptance test) prints P5's own output line
   for line, but for 45 lines that EBCDIC order or hexadecimal floating
   point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).
+- **Pascal-P5 itself**, its compiler and interpreter (10,000 lines)
+  built by pasc370, runs on MVS: its pcom compiles the PAT and its pint
+  runs it, to P5's own output but for those lines and four where P5
+  takes its host to be little-endian (`tests/run-p5.sh`).
 - **p7's 93 tests** pass on MVS (`tests/run-tests.sh`), and pass again
   when every one is compiled, assembled and linked on the guest
   through PASCLG (`CLG=1 tests/run-tests.sh`).

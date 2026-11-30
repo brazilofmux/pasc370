@@ -143,6 +143,33 @@ def hex_cards(data):
 def card(text):
     return text[:80]
 
+def install_jcl(k, name, out):
+    """steps that put work/NAME.xmit on the guest as load library
+    HERC01.PASC370.L<k>"""
+    jcl = ''
+    jcl += (f"//DEL{k}     EXEC PGM=IEFBR14\n"
+            f"//DD1      DD DSN=HERC01.PASC370.X{k},DISP=(MOD,DELETE),\n"
+            f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
+            f"//DD2      DD DSN=HERC01.PASC370.L{k},DISP=(MOD,DELETE),\n"
+            f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
+            f"//HEX{k}     EXEC PGM=HEXIN,REGION=1024K\n"
+            f"//STEPLIB  DD DSN=HERC01.FORT370.UTIL,DISP=SHR\n"
+            f"//SYSPRINT DD SYSOUT=Z\n"
+            f"//SYSTERM  DD SYSOUT=Z\n"
+            f"//SYSUT2   DD DSN=HERC01.PASC370.X{k},DISP=(NEW,CATLG),UNIT=SYSDA,\n"
+            f"//            SPACE=(CYL,(5,5)),DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)\n"
+            f"//SYSIN    DD *\n")
+    jcl += hex_cards(open(os.path.join(out, name + '.xmit'), 'rb').read())
+    jcl += (f"/*\n"
+            f"//RCV{k}     EXEC PGM=IKJEFT01,DYNAMNBR=60,COND=(0,NE,HEX{k})\n"
+            f"//SYSTSPRT DD SYSOUT=Z\n"
+            f"//SYSPRINT DD SYSOUT=Z\n"
+            f"//SYSTSIN  DD *\n"
+            f"RECEIVE INDATASET('HERC01.PASC370.X{k}') -\n"
+            f"  DATASET('HERC01.PASC370.L{k}') DIR(5) NOPROMPT\n"
+            f"/*\n")
+    return jcl
+
 def main():
     args = sys.argv[1:]
     out = os.path.join(ROOT, 'bench', 'out')
@@ -175,27 +202,7 @@ def main():
     if not jobs: return 1
     jcl = JOBCARD
     for k, name, inp, dds in jobs:
-        jcl += (f"//DEL{k}     EXEC PGM=IEFBR14\n"
-                f"//DD1      DD DSN=HERC01.PASC370.X{k},DISP=(MOD,DELETE),\n"
-                f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
-                f"//DD2      DD DSN=HERC01.PASC370.L{k},DISP=(MOD,DELETE),\n"
-                f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
-                f"//HEX{k}     EXEC PGM=HEXIN,REGION=1024K\n"
-                f"//STEPLIB  DD DSN=HERC01.FORT370.UTIL,DISP=SHR\n"
-                f"//SYSPRINT DD SYSOUT=Z\n"
-                f"//SYSTERM  DD SYSOUT=Z\n"
-                f"//SYSUT2   DD DSN=HERC01.PASC370.X{k},DISP=(NEW,CATLG),UNIT=SYSDA,\n"
-                f"//            SPACE=(CYL,(5,5)),DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)\n"
-                f"//SYSIN    DD *\n")
-        jcl += hex_cards(open(os.path.join(out, name + '.xmit'), 'rb').read())
-        jcl += (f"/*\n"
-                f"//RCV{k}     EXEC PGM=IKJEFT01,DYNAMNBR=60,COND=(0,NE,HEX{k})\n"
-                f"//SYSTSPRT DD SYSOUT=Z\n"
-                f"//SYSPRINT DD SYSOUT=Z\n"
-                f"//SYSTSIN  DD *\n"
-                f"RECEIVE INDATASET('HERC01.PASC370.X{k}') -\n"
-                f"  DATASET('HERC01.PASC370.L{k}') DIR(5) NOPROMPT\n"
-                f"/*\n")
+        jcl += install_jcl(k, name, out)
     for k, name, inp, dds in jobs:
         jcl += (f"//GO{k}      EXEC PGM={name},REGION=8192K,COND=EVEN,TIME={os.environ.get('GOTIME', '(0,30)')}\n"
                 f"//STEPLIB  DD DSN=HERC01.PASC370.L{k},DISP=SHR\n"

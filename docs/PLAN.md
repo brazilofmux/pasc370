@@ -108,7 +108,9 @@ they must, the compiler saying by name which one a program outgrew.
 - The PAT, against P5's recorded output, masking what is
   implementation-defined.
 - The PRT verdicts, held as p7 holds them.
-- Pascal-P5 compiled by pasc370 and run on MVS: the large real program.
+- Pascal-P5 compiled by pasc370 and run on MVS: the large real program
+  (`tests/run-p5.sh`: pcom compiles the PAT, pint runs it, P5's own
+  output but for the lines `pat370.txt` and `p5370.txt` list).
 - Stanford Pascal on TK5: speed and size.
 
 ## Milestones
