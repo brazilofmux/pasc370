@@ -1,0 +1,22 @@
+1:line one:8
+2:42 3.5:6
+3:no end:6
+4:!:1
+5:appended:8
+i=42 c=[ ]FALSE
+2 0
+103
+105
+106 0
+erase: 0
+2
+size 5 pos 5
+30 rec3 pos 3
+10 rec1; 99 changed; 30 rec3; 40 rec4; 50 rec5; 60 rec6;
+size 6 10
+bytes 60
+got 10 first 0 4 153
+got 10
+blocks 2
+Runtime error 002.
+exit 2

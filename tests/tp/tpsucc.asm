@@ -282,6 +282,11 @@ L15      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,12
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          SLR   2,2
          STC   2,450(,13)
          LA    2,127
@@ -349,6 +354,11 @@ L15      DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,15
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
 B5       EQU   P1
 L5       DS    0H

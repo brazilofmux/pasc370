@@ -3668,6 +3668,87 @@ begin
    gfree(x)
 end;
 
+{ ---------------------------------------------- Turbo's file routines }
+
+{ o(f, s): s a Turbo string (assign, rename) }
+procedure gfilestr2(o: opname; var f, s: item);
+begin
+   pargadr(0, f);
+   pargadr(1, s);
+   gcallrt(o);
+   gfree(s)
+end;
+
+{ o(f, n), n loaded (seek) }
+procedure gfileint(o: opname; var f, n: item);
+begin
+   pargadr(0, f);
+   parg(1, n.r);
+   gcallrt(o);
+   freereg(n.r)
+end;
+
+{ o(f, x): x a variable, by its address (a typed file's read and
+  write) }
+procedure gfilevar(o: opname; var f, x: item);
+begin
+   pargadr(0, f);
+   pargadr(1, x);
+   gcallrt(o);
+   gfree(x)
+end;
+
+{ reset or rewrite of an untyped file, its record size n loaded }
+procedure gfileopenr(o: opname; var f, n: item);
+begin
+   pargadr(0, f);
+   parg(1, n.r);
+   pargimm(2, 0);
+   gcallrt(o);
+   freereg(n.r)
+end;
+
+{ blockread or blockwrite(f, x, n, got): x's address in a register, n
+  loaded, got a variable's address (mode mind) or the constant 0.  The
+  run-time writes the count as a word, in CSAVE's scratch; it goes to
+  got as wide as got is (a word is two bytes) }
+procedure gblock(o: opname; var f, x, n, got: item);
+begin
+   pargadr(0, f);
+   parg(1, x.r);
+   parg(2, n.r);
+   if got.mode = mconst then pargimm(3, 0)
+   else begin
+      rx('LA      ', 15, cscr + 24, 0, 13);
+      parg(3, 15)
+   end;
+   gcallrt(o);
+   if got.mode <> mconst then begin
+      rx('L       ', 15, cscr + 24, 0, 13);
+      wstore(15, got.typ, false, got.r, 0);
+      freereg(got.r)
+   end;
+   freereg(n.r);
+   freereg(x.r)
+end;
+
+{ Turbo's IOResult }
+procedure gioresult(var x: item);
+begin
+   gcallrt('p7_iores');
+   x.r := getreg;
+   rr('LR      ', x.r, 15);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ $I+: after an I/O operation, its error ends the program }
+procedure giochk;
+begin
+   pargimm(0, symline);
+   gcallrt('p7_iochk')
+end;
+
 { PASRTAB, the routines for a traceback: their count, then for each
   its first and last address and its name, a length and 31 bytes }
 procedure wrtab;

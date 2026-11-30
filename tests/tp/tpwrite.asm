@@ -182,6 +182,11 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,10
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          LA    2,173
          LA    3,1
          ST    2,80(,13)
@@ -289,6 +294,11 @@ PASCODE  CSECT
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,11
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          SLR   2,2
          LA    3,19
          S     9,=F'4'
@@ -378,6 +388,11 @@ PASCODE  CSECT
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,12
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
          LH    15,440(,13)
          C     15,0(,9)
@@ -471,6 +486,11 @@ L12      DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,13
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
          LA    2,1
          LR    1,2
@@ -600,6 +620,11 @@ L18      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,14
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          LD    0,448(,13)
          SLR   2,2
          SLR   3,3
@@ -684,6 +709,11 @@ L18      DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,15
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
          LA    2,1
          LR    1,2
@@ -791,6 +821,11 @@ L20      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,16
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          LD    0,=X'5156BC75E2D63100'
          SLR   2,2
          SLR   3,3
@@ -852,6 +887,11 @@ L20      DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,17
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
          LD    0,=X'45F423F99999999A'
          LA    2,9
@@ -937,6 +977,11 @@ L20      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,18
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          LD    0,=X'4130000000000000'
          LA    2,1
          SLR   3,3
@@ -998,6 +1043,11 @@ L20      DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,20
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
 B6       EQU   P1
 L6       DS    0H

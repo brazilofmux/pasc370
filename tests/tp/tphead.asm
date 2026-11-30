@@ -96,6 +96,11 @@ L6       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,11
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          LA    2,20
          STH   2,448(,13)
          LH    2,448(,13)
@@ -126,6 +131,11 @@ PASCODE  CSECT
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,15
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
 B5       EQU   P1
 L5       DS    0H

@@ -157,10 +157,13 @@ they must, the compiler saying by name which one a program outgrew.
   `reset(f, 'NAME')`, Pascal/VS's form (`tests/s370/ddname`).
 - **Turbo Pascal** (beyond the era, by the user's choice: one front end
   for SLOW-32 and MVS): p7's Turbo mode, `{$MODE TURBO}`, through its
-  T2 (integers, the everyday language, strings).  On S/370: loads and
+  T3 (integers, the everyday language, strings, files).  On S/370: loads and
   stores as wide as the type, a narrow value parameter at its word's
   low-order end, typed constants highest byte first, Turbo's real
   format rounded on hexadecimal floating point, and its run-time
-  errors and strings.  `tests/tp` and `tests/tperr` pass on MVS.  COBOL subprograms are called with the
+  errors and strings.  Turbo's files are data sets by name (the job's
+  user id in front, as TSO's prefix), typed files FB opened for update
+  with seek, and a CR or LF written into a text file ends its record.
+  `tests/tp` and `tests/tperr` pass on MVS.  COBOL subprograms are called with the
   fortran directive (`tests/s370/cobcall`, a cobc370 subprogram).  Turbo Pascal is out
   of scope.

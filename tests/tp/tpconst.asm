@@ -153,6 +153,11 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,18
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          LA    2,6
          SLR   3,3
          ST    2,80(,13)
@@ -239,6 +244,11 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+         LA    15,19
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
          L     2,=F'43981'
          SLR   3,3
          ST    2,80(,13)
@@ -306,6 +316,11 @@ PASMAIN  DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,20
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
          LA    2,1
          SLR   3,3
@@ -428,6 +443,11 @@ PASMAIN  DS    0H
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,23
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
          BALR  14,15
 B4       EQU   P1
 L4       DS    0H

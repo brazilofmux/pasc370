@@ -12,7 +12,13 @@ pinned so that the SHA256s in the notes reproduce.
   output (`tests/tp`).  On S/370 the generator loads and stores each
   type at its width, big-endian, and the run-time writes reals as TP
   does from exact digits of the hexadecimal float.
-- The front end at p7 ee064e74.
+- Turbo's files (T3): `assign` to a data set name (the job's user id in
+  front, as TSO's prefix) or `DD:` name, `append`, `close`, `erase`,
+  `rename`, `IOResult` and `{$I-}`, typed files opened for update with
+  `seek`, `filepos`, `filesize`, untyped files with `blockread` and
+  `blockwrite`.  A CR or LF a Turbo program writes into a text file ends
+  its record.
+- The front end at p7 bd985029.
 
 ## 2026-11-30
 

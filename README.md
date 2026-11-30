@@ -80,8 +80,14 @@ Turbo's.  Integers are Turbo's (`shortint`, `byte`, `integer`, `word`
 and `longint`: 8, 8, 16, 16 and 32 bits, wrapping as Turbo's do), and
 there are typed constants, `case ... else`, `inc`/`dec`, `shl`/`shr`/
 `xor`, hexadecimal `$` constants, Turbo's strings (`length`, `copy`,
-`pos`, `insert`, `delete`, `str`, `val`, `+`), `halt`, `random` and
-Turbo's way of writing reals and booleans.  Its tests (`tests/tp`,
+`pos`, `insert`, `delete`, `str`, `val`, `+`), `halt`, `random`,
+Turbo's way of writing reals and booleans, and Turbo's files:
+`assign`, `append`, `close`, `erase`, `rename`, `IOResult` under
+`{$I-}`, typed files with `seek`, `filepos` and `filesize`, and untyped
+files with `blockread` and `blockwrite`.  On MVS `assign(f,
+'OUT.TXT')` names the data set HERC01.OUT.TXT (the job's user id in
+front, as TSO puts its prefix), `'DD:NAME'` a DD, and a CR or LF a
+program writes into a text file ends its record.  Its tests (`tests/tp`,
 `tests/tperr`) expect Turbo Pascal 5.5's own output, recorded from TP
 itself, and pass on MVS but for three lines where EBCDIC legitimately
 differs (`NAME.exp370`).  It is one front end for both: the language
