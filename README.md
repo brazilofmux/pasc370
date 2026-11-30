@@ -12,8 +12,34 @@ run-time are new here.
 
 ## Where it stands
 
-2026-11-29. Started: the front end is copied, and the plan is in
-`docs/PLAN.md`. Nothing compiles to S/370 yet.
+2026-11-29.
+
+- **It compiles itself on MVS.** `PASC370`, the compiler built by its
+  host build, compiles its own 6,300 lines on MVS 3.8j (TK5), read from
+  cards, and writes the host's 62,976 lines of assembler byte for byte
+  (`bench/selfhost.sh`).  Slowly for now: 78 CPU seconds.
+- **The PAT** (Pascal-P5's acceptance test) prints P5's own output line
+  for line, but for 45 lines that EBCDIC order or hexadecimal floating
+  point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).
+- **p7's 76 tests** pass on MVS (`tests/run-tests.sh`).
+
+Characters are EBCDIC, as Hercules' default code page has them; `real`
+is hexadecimal floating point, long, with exact decimal conversion both
+ways.  Files are bound to DD names (`input` is SYSIN, `output` SYSPRINT,
+any other program parameter its own name); files no parameter names are
+temporary and kept in storage.  Routines of any size compile: past what
+two code bases reach, the generator cuts them into segments.
+
+## Using it
+
+    make                       # out/pasc370, the cross compiler (needs fpc)
+    make runtime               # out/rt, the run-time (needs cc370, as370)
+    out/pasc370 prog.pas prog.asm
+    bench/run370.py prog.pas[:input]   # compile, link, run on TK5
+
+`bench/run370.py` needs `tk5-run` (or `RUNNER=`) to submit a deck and
+collect its output, and fort370's HEXIN on the guest
+(`HERC01.FORT370.UTIL`).
 
 ## License
 
