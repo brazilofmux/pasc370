@@ -35,4 +35,10 @@
    segsym: array [0..maxseg] of integer; { its symbol: Z<n>, 0 for
                                            P<base> }
    lbuf: packed array [1..lmax] of char;    { a line read back }
+   started: boolean;   { the unit's first lines are written }
+   ncode, ndata, nglob: opname; { the unit's
+                         CSECTs: PASCODE, PASDATA, PASGLOB, or a
+                         segment's own }
+   stdn: integer;      { gstdfile's calls }
+   stdsize: integer;   { a standard file's bytes, a multiple of 8 }
    llen: integer;

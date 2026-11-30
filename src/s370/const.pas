@@ -22,6 +22,12 @@
    cstkov = 156;       { CSAVE: the stack-overflow stub's address }
    cscr = 160;         { CSAVE: 32 bytes of scratch, for sets }
    csavesz = 256;      { CSAVE's size }
+   extlen = 8;         { the characters of a name known outside: the
+                         linkage editor's }
+   sbase = 200000000;  { input's item address; output's is sbase +
+                         its size.  A program holds them in PASGLOB
+                         after CSAVE, a segment reaches them as
+                         P7@INPUT and P7@OUTPT }
    gbase = 100000000;  { a program-level variable's item address is
                          gbase + its offset in PASGLOB, which CSAVE
                          heads: it is that offset(R13) }

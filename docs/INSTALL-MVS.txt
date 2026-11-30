@@ -13,6 +13,8 @@ into out/mvs:
   PASCRT.upd     the same library as IEBUPDTE input, for a system
                  without RECEIVE; either one will do
   jcl/PASCLG.jcl the compile-assemble-link-go procedure
+  jcl/PASCC.jcl  compile and assemble only, into an object library:
+                 for segments
 
 Nothing here needs a C compiler or a Pascal compiler on MVS.  Both were
 cross-built on a host: the compiler by itself (pasc370 compiled by its
@@ -91,7 +93,38 @@ them on PASC's SYSPRINT and ends ASM with RC 12 (an MNOTE the compiler
 writes), so LKED and GO do not run.
 
 
-4.  The program's files
+4.  Segments, external and fortran
+-----------------------------------
+
+With (*$E+*) at the top of the source, pasc370 takes the era's
+extensions: otherwise in case, segments, and the external and fortran
+directives (README.md).  A segment is compiled by PASCC into an object
+library, a PDS of FB 80 records:
+
+    //SEG      EXEC PASCC,MEM=MATHLIB,OBJLIB='HERC01.PASC370.OBJ'
+
+and a program that declares its routines external is linked with it
+through LKED's SYSIN, which PASCLG concatenates to the program's deck:
+
+    //RUN      EXEC PASCLG,MEM=MAIN
+    //LKED.OBJ   DD DSN=HERC01.PASC370.OBJ,DISP=SHR
+    //LKED.SYSIN DD *
+     INCLUDE OBJ(MATHLIB)
+    /*
+
+FORTRAN routines go in the same way, their object decks from fort370
+or FORTRAN IV.  A routine called with fortran linkage gets R1 on a list
+of addresses, the last marked X'80', and R13 on a save area whose word
+76 is the C stack (fort370's units carry it over); it returns an
+integer, boolean or char in R0, a real in FPR0.  Pascal's integer is
+INTEGER*4, real is REAL*8, boolean LOGICAL*4, and a char is passed as
+its byte.  A value argument goes as the address of a copy; an array or
+record passed by value goes as its own address, so the routine must not
+change it.  A FORTRAN routine that does I/O needs its own library's
+initialization, which pasc370 does not do.
+
+
+5.  The program's files
 -----------------------
 
   input       SYSIN (//GO.SYSIN DD *); without one it is at its end
@@ -118,7 +151,7 @@ source line, and ends the step with code 12.  A program interrupt is
 reported the same way, with its code and the registers.
 
 
-5.  Limits
+6.  Limits
 ----------
 
   REGION      8192K for PASC370: its tables take 3.6M of its stack.  A

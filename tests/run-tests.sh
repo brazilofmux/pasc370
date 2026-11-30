@@ -18,7 +18,8 @@ T="$(cd "$(dirname "$0")" && pwd)"
 P="$(dirname "$T")"
 "$P/build.sh" || exit 1
 # a test goes to MVS on cards, where editors number columns 73-80
-long="$(awk 'length($0) > 72 { print FILENAME ":" FNR }' "$T"/*/*.pas)"
+long="$(awk 'length($0) > 72 { print FILENAME ":" FNR }' "$T"/*/*.pas \
+        $(ls "$T"/*/*.seg 2>/dev/null))"
 if [ -n "$long" ]; then
     echo "run-tests.sh: test lines past column 72 (card images):"; echo "$long"
     exit 1
@@ -37,6 +38,8 @@ for src in "$T"/*/*.pas; do
         [ $hit = 1 ] || continue
     fi
     d="$(dirname "$src")"
+    # p7's verdict for SLOW-32 that S/370 does not share (fortran)
+    if [ -f "$d/$n.skip370" ]; then skip=$((skip + 1)); continue; fi
     err="$d/$n.err"; [ -f "$d/$n.err370" ] && err="$d/$n.err370"
     if [ -f "$err" ]; then
         "$P/out/pasc370" "$src" "$OUT/$n.asm" > "$OUT/$n.msg" 2>&1
@@ -48,6 +51,10 @@ for src in "$T"/*/*.pas; do
             fail=$((fail + 1))
         fi
         continue
+    fi
+    if [ "$CLG" = 1 ] && [ -f "$d/$n.f" ]; then
+        # the FORTRAN is compiled on the host; CLG has none
+        echo "skip $n: FORTRAN"; skip=$((skip + 1)); continue
     fi
     if [ "$CLG" = 1 ] && awk 'length($0) > 80 { f = 1 } END { exit !f }' "$src"; then
         # a card holds 80 columns: this source cannot go in by DD *

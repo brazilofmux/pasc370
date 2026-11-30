@@ -1,0 +1,1 @@
+fortran linkage is S/370's: tests/s370/fortcall.pas calls fort370 code

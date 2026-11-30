@@ -32,6 +32,8 @@ def sh(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
     return r
 
+F77 = os.environ.get('F77', os.path.expanduser('~/fort370/out/f77'))
+
 def build(src, name, work):
     """src -> work/NAME.xmit, or an error message"""
     if src.endswith('.xmit'):
@@ -55,8 +57,32 @@ def build(src, name, work):
     r = sh(['as370', '-o', obj, asm])
     if r.returncode != 0:
         return 'assemble: ' + r.stdout[-2000:] + r.stderr[-2000:]
+    objs = [name + '.o']
+    # a segment beside the program (NAME.seg) is compiled and linked too
+    seg = os.path.splitext(src)[0] + '.seg'
+    if os.path.exists(seg):
+        sasm = os.path.join(work, name + '.seg.asm')
+        r = sh([os.path.join(ROOT, 'out', 'pasc370'), seg, sasm])
+        last = open(sasm).read().rstrip('\n').split('\n')[-1] if os.path.exists(sasm) else ''
+        if last != '* pasc370: 0 errors':
+            return 'compile segment: ' + r.stdout.strip()
+        r = sh(['as370', '-o', os.path.join(work, name + '.seg.o'), sasm])
+        if r.returncode != 0:
+            return 'assemble segment: ' + r.stdout[-2000:] + r.stderr[-2000:]
+        objs.append(name + '.seg.o')
+    # FORTRAN beside it (NAME.f), compiled by fort370 for fortran calls
+    ftn = os.path.splitext(src)[0] + '.f'
+    if os.path.exists(ftn):
+        fasm = os.path.join(work, name + '.f.asm')
+        r = sh([F77, ftn, fasm])
+        if r.returncode != 0:
+            return 'fort370: ' + r.stdout[-2000:] + r.stderr[-2000:]
+        r = sh(['as370', '-o', os.path.join(work, name + '.f.o'), fasm])
+        if r.returncode != 0:
+            return 'assemble fortran: ' + r.stdout[-2000:] + r.stderr[-2000:]
+        objs.append(name + '.f.o')
     rt = [os.path.join(ROOT, 'out', 'rt', f) for f in RT]
-    r = sh(['cc370', '-o', name, name + '.o'] + rt +
+    r = sh(['cc370', '-o', name] + objs + rt +
            ['-Wl,--sparse-text', '-flinker-output=xmit'], cwd=work)
     if r.returncode != 0 or not os.path.exists(os.path.join(work, name + '.xmit')):
         return 'link: ' + r.stdout[-2000:] + r.stderr[-2000:]

@@ -13,19 +13,19 @@ run-time are new here.
 
 ## Where it stands
 
-2026-11-29.
+2026-11-30.
 
 - **It compiles itself on MVS.** `PASC370`, the compiler built by its
-  host build, compiles its own 6,300 lines on MVS 3.8j (TK5), read from
-  cards, and writes the host's 62,910 lines of assembler byte for byte
-  (`bench/selfhost.sh`), in 4.7 CPU seconds.
+  host build, compiles its own 6,900 lines on MVS 3.8j (TK5), read from
+  cards, and writes the host's 67,590 lines of assembler byte for byte
+  (`bench/selfhost.sh`), in 4.8 CPU seconds.
 - **Against Stanford Pascal** on the same system it is faster on a
   sieve, a record sort and a real loop, and level on recursion
   (`bench/results-2026-11-30.txt`).
 - **The PAT** (Pascal-P5's acceptance test) prints P5's own output line
   for line, but for 45 lines that EBCDIC order or hexadecimal floating
   point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).
-- **p7's 76 tests** pass on MVS (`tests/run-tests.sh`), and pass again
+- **p7's 93 tests** pass on MVS (`tests/run-tests.sh`), and pass again
   when every one is compiled, assembled and linked on the guest
   through PASCLG (`CLG=1 tests/run-tests.sh`).
 - **It installs on MVS** with no host left in the loop: `make mvs` builds
@@ -41,6 +41,24 @@ ways.  Files are bound to DD names (`input` is SYSIN, `output` SYSPRINT,
 any other program parameter its own name); files no parameter names are
 temporary and kept in storage.  Routines of any size compile: past what
 two code bases reach, the generator cuts them into segments.
+
+## The era's extensions
+
+ISO 7185 is the default, and nothing below is recognised until a
+comment `(*$E+*)` (or `{$E+}`) turns the extensions on: what Pascal/VS
+and Stanford Pascal gave an MVS shop of 1979-82.
+
+- `otherwise` in a `case`: statements run when no label matches.
+- `segment name;` in place of a program heading: declarations and
+  routines with no main program, compiled on their own (`jcl/PASCC.jcl`)
+  and linked with the program (PASCLG's `//LKED.SYSIN`).  The outermost
+  routines are entry points named after them (upper case, cut to
+  eight); its variables are its own; `input` and `output` are the
+  program's.
+- `procedure p(...); external;` calls a segment's routine;
+  `function f(...): real; fortran;` calls FORTRAN (or assembler) by
+  standard OS linkage, every argument by address, the result in R0 or
+  FPR0, as FORTRAN IV and fort370 return it (`tests/s370/fortcall`).
 
 ## Using it
 

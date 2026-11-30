@@ -47,6 +47,33 @@ begin
       if lows[i] = c then upc := ups[i]
 end;
 
+{ a CSECT's or external name, without its trailing blanks }
+procedure wcsname(var f: text; var n: opname);
+var
+   k: integer;
+begin
+   for k := 1 to 8 do
+      if n[k] <> ' ' then write(f, n[k])
+end;
+
+procedure wsect(var n: opname);
+var
+   k: integer;
+begin
+   for k := 1 to 8 do write(cod, n[k]);
+   writeln(cod, ' CSECT')
+end;
+
+{ the name routine s is known by outside: upper case, cut to extlen }
+procedure wextname(s: integer);
+var
+   k, n: integer;
+begin
+   n := syms[s].len;
+   if n > extlen then n := extlen;
+   for k := 0 to n - 1 do write(cod, upc(pool[syms[s].name + k]))
+end;
+
 function ndigits(n: integer): integer;
 var
    k: integer;
@@ -721,12 +748,50 @@ begin
    pc := pc + 8
 end;
 
-{ the address of PASGLOB + d, past R13's reach, into register s }
+{ the address of the unit's static CSECT + d, past R13's reach, into
+  register s }
 procedure gfarglob(s, d: integer);
 begin
    wop('L       ');
-   writeln(cod, s:1, ',=A(PASGLOB+', d:1, ')');
+   write(cod, s:1, ',=A(');
+   wcsname(cod, nglob);
+   writeln(cod, '+', d:1, ')');
    pc := pc + 8
+end;
+
+{ b and d for a static variable, its item address adr at least gbase:
+  a program's in PASGLOB (from R13 within 4K); a segment's own in its
+  CSECT, and the standard files, its program's, by name }
+procedure staticbd(adr, s: integer; var b, d: integer);
+var
+   k: integer;
+   near: boolean;
+begin
+   near := false;
+   if adr >= sbase then begin
+      k := adr - sbase;
+      if unitmode then begin
+         wop('L       ');
+         write(cod, s:1, ',=A(P7@');
+         if k < stdsize then write(cod, 'INPUT+', k:1)
+         else write(cod, 'OUTPT+', k - stdsize:1);
+         writeln(cod, ')');
+         pc := pc + 8
+      end else begin
+         d := csavesz + k;
+         near := true
+      end
+   end else if unitmode then gfarglob(s, adr - gbase)
+   else begin
+      d := adr - gbase;
+      near := true
+   end;
+   if near and (d <= 4095) then b := 13
+   else begin
+      if near then gfarglob(s, d);
+      b := s;
+      d := 0
+   end
 end;
 
 { b and d such that d(b) addresses x, d in 0..4095; s is the scratch
@@ -734,15 +799,9 @@ end;
   mglob, mlocal, mind, mtemp or mstk }
 procedure addrof(var x: item; s: integer; var b, d: integer);
 begin
-   if (x.mode = mglob) and (x.adr >= gbase) then begin
-      d := x.adr - gbase;
-      if d <= 4095 then b := 13
-      else begin
-         gfarglob(s, d);
-         b := s;
-         d := 0
-      end
-   end else if x.mode = mglob then begin
+   if (x.mode = mglob) and (x.adr >= gbase) then
+      staticbd(x.adr, s, b, d)
+   else if x.mode = mglob then begin
       acon(s, 'G', x.adr);
       b := s;
       d := 0
@@ -798,10 +857,14 @@ end;
 { the address of label n (a G label) into register r: the address of a
   static item }
 procedure gla(r, n: integer);
+var
+   b, d: integer;
 begin
    if n < gbase then acon(r, 'G', n)
-   else if n - gbase <= 4095 then rx('LA      ', r, n - gbase, 0, 13)
-   else gfarglob(r, n - gbase)
+   else begin
+      staticbd(n, r, b, d);
+      if (b <> r) or (d <> 0) then rx('LA      ', r, d, 0, b)
+   end
 end;
 
 { the data label of real constant i: reals are loaded from literals }
@@ -1290,11 +1353,45 @@ begin
    writeln(obj)
 end;
 
+{ the unit's first lines, straight to obj before its first routine:
+  only by then is it known whether it is a program or a segment }
+procedure wprologue;
+var
+   k: integer;
+begin
+   started := true;
+   if unitmode then begin
+      write(obj, '* pasc370: ISO 7185 Pascal for S/370, segment ');
+      wcsname(obj, ncode);
+      writeln(obj);
+      for k := 1 to 8 do write(obj, ncode[k]);
+      writeln(obj, ' CSECT');
+      writeln(obj, '         EXTRN P7@INPUT,P7@OUTPT')
+   end else begin
+      writeln(obj, '* pasc370: ISO 7185 Pascal for S/370');
+      writeln(obj, 'PASCODE  CSECT');
+      writeln(obj, '         ENTRY P7@GO');
+      writeln(obj, 'PASGLOB  CSECT');
+      writeln(obj, 'CSAVE    DS    ', csavesz div 8:1, 'D');
+      writeln(obj, '         ENTRY P7@INPUT,P7@OUTPT');
+      writeln(obj, 'P7@INPUT DS    ', stdsize:1, 'X');
+      writeln(obj, 'P7@OUTPT DS    ', stdsize:1, 'X');
+      writeln(obj, 'PASCODE  CSECT');
+      writeln(obj, 'P7@GO    DS    0H');
+      writeln(obj, '         USING *,15');
+      writeln(obj, '         L     15,=V(@@CRT0)');
+      writeln(obj, '         BR    15');
+      writeln(obj, '         LTORG');
+      writeln(obj, '         DROP  15')
+   end
+end;
+
 procedure gflush;
 var
    k, p, m, n, g, t, nseg, segpc, nbr: integer;
    prevnob, isinst: boolean;
 begin
+   if not started then wprologue;
    rserial := rserial + 1;
    nseg := 0;
    segsym[0] := 0;
@@ -1527,17 +1624,83 @@ begin
    end
 end;
 
-{ call the routine at label lab whose body is at level body, its
-  argument words in the slots }
-procedure gcall(lab, body, save, mark: integer);
+{ the entry address of routine s into register r: its label, or its
+  name when it is external }
+procedure gentry(r, s: integer);
+begin
+   if syms[s].ext = 1 then begin
+      wop('L       ');
+      write(cod, r:1, ',=V(');
+      wextname(s);
+      writeln(cod, ')');
+      pc := pc + 8
+   end else acon(r, 'P', syms[s].adr)
+end;
+
+function ischar(t: integer): boolean;
+begin
+   if typs[t].form = fsubr then t := typs[t].base;
+   ischar := typs[t].form = fchar
+end;
+
+{ call fortran routine s by OS linkage: R1 on a list of addresses in
+  CSAVE, the last marked X'80'.  The argument words are pushed as for
+  a Pascal call; a value argument is passed as its word's address, a
+  variable or structured one as the address the word holds.  A char
+  is the word's last byte, LOGICAL*1 or INTEGER*1 to FORTRAN.  The
+  result comes back in R0 or FPR0 and moves to where gresult looks }
+procedure gfortcall(s, save, mark: integer);
+var
+   n, i, p, t, off: integer;
+begin
+   n := gargs;
+   off := 0;
+   for i := 0 to syms[s].npar - 1 do begin
+      p := syms[s].par + i;
+      t := pars[p].typ;
+      if pars[p].isvar or not isscalar(t) then
+         rx('L       ', 1, off, 0, 9)
+      else rx('LA      ', 1, off, 0, 9);
+      if ischar(t) then rx('LA      ', 1, 3, 0, 1);
+      rx('ST      ', 1, cplist + 4 * i, 0, 13);
+      if not pars[p].isvar and (typs[t].form = freal) then
+         off := off + 8
+      else off := off + 4
+   end;
+   if syms[s].npar > 0 then begin
+      wop('OI      ');
+      writeln(cod, cplist + 4 * (syms[s].npar - 1):1, '(13),X''80''');
+      pc := pc + 4
+   end;
+   rx('LA      ', 1, cplist, 0, 13);
+   wop('L       ');
+   write(cod, '15,=V(');
+   wextname(s);
+   writeln(cod, ')');
+   pc := pc + 8;
+   rr('BALR    ', 14, 15);
+   if syms[s].cls = cfunc then
+      if typs[syms[s].typ].form = freal then begin
+         rx('STD     ', 0, cscr, 0, 13);
+         rs('LM      ', 0, 1, cscr, 13)
+      end else rr('LR      ', 15, 0);
+   gaftercall(n, save, mark)
+end;
+
+{ call routine s, whose body is at level body, its argument words in
+  the slots }
+procedure gcall(s, body, save, mark: integer);
 var
    n: integer;
 begin
-   n := gargs;
-   gstatlink(body);
-   acon(15, 'P', lab);
-   rr('BALR    ', 14, 15);
-   gaftercall(n, save, mark)
+   if syms[s].ext = 2 then gfortcall(s, save, mark)
+   else begin
+      n := gargs;
+      gstatlink(body);
+      gentry(15, s);
+      rr('BALR    ', 14, 15);
+      gaftercall(n, save, mark)
+   end
 end;
 
 { a function's result, into a slot }
@@ -1619,6 +1782,16 @@ begin
    write(cod, 'P', lab:1);
    write(cod, ' ': 8 - ndigits(lab));
    writeln(cod, 'DS    0H');
+   if syms[s].ext = 3 then begin
+      { a segment's outermost routine: known outside by its name }
+      write(cod, '         ENTRY ');
+      wextname(s);
+      writeln(cod);
+      wextname(s);
+      if syms[s].len < extlen then write(cod, ' ': 9 - syms[s].len)
+      else write(cod, ' ');
+      writeln(cod, 'DS    0H')
+   end;
    rr('LR      ', 1, 10);
    rr('LR      ', 10, 9);
    rx('S       ', 10, cbias, 0, 13);
@@ -1731,14 +1904,22 @@ var
    n: integer;
 begin
    n := gnewlabel;
-   writeln(cod, 'PASGLOB  CSECT');
+   wsect(nglob);
    write(cod, 'G', n:1);
    write(cod, ' ': 8 - ndigits(n));
    writeln(cod, 'DS    0D');
-   wps('DS      ');
-   writeln(cod, size:1, 'X');
-   writeln(cod, 'PASCODE  CSECT');
-   gglobal := gbase + csavesz + globsize;
+   if unitmode then begin
+      { no run-time clears a segment's statics: they are zeros in
+        the deck }
+      wps('DC      ');
+      writeln(cod, size:1, 'XL1''00''');
+      gglobal := gbase + globsize
+   end else begin
+      wps('DS      ');
+      writeln(cod, size:1, 'X');
+      gglobal := gbase + csavesz + globsize
+   end;
+   wsect(ncode);
    globsize := globsize + (size + 7) div 8 * 8
 end;
 
@@ -1822,18 +2003,57 @@ begin
    inmain := false;
    globsize := 0;
    mainlab := gnewlabel;
-   writeln(cod, '* pasc370: ISO 7185 Pascal for S/370');
-   writeln(cod, 'PASCODE  CSECT');
-   writeln(cod, '         ENTRY P7@GO');
-   writeln(cod, 'PASGLOB  CSECT');
-   writeln(cod, 'CSAVE    DS    ', csavesz div 8:1, 'D');
-   writeln(cod, 'PASCODE  CSECT');
-   writeln(cod, 'P7@GO    DS    0H');
-   writeln(cod, '         USING *,15');
-   writeln(cod, '         L     15,=V(@@CRT0)');
-   writeln(cod, '         BR    15');
-   writeln(cod, '         LTORG');
-   writeln(cod, '         DROP  15')
+   started := false;
+   ncode := 'PASCODE ';
+   ndata := 'PASDATA ';
+   nglob := 'PASGLOB ';
+   stdn := 0;
+   stdsize := 0
+end;
+
+{ input (first) and output, size bytes each: their item addresses.
+  A program keeps them after CSAVE; inituniverse calls this before
+  the heading says whether it is one }
+function gstdfile(size: integer): integer;
+begin
+   stdn := stdn + 1;
+   stdsize := (size + 7) div 8 * 8;
+   gstdfile := sbase + (stdn - 1) * stdsize;
+   globsize := globsize + stdsize
+end;
+
+{ a segment: its CSECTs are its name, cut to six, and #C, #D, #G }
+procedure gunitbegin;
+var
+   k: integer;
+begin
+   ncode := '        ';
+   for k := 1 to 6 do
+      if k <= idlen then ncode[k] := upc(idbuf[k]);
+   ndata := ncode;
+   nglob := ncode;
+   k := idlen;
+   if k > 6 then k := 6;
+   ncode[k + 1] := '#';
+   ncode[k + 2] := 'C';
+   ndata[k + 1] := '#';
+   ndata[k + 2] := 'D';
+   nglob[k + 1] := '#';
+   nglob[k + 2] := 'G';
+   globsize := 0
+end;
+
+procedure gunitend;
+begin
+end;
+
+{ routine s is external (1) or fortran (2): called by its name, which
+  the call's V-constant makes an external reference.  A fortran call
+  takes its parameter list in CSAVE }
+procedure gextern(s: integer);
+begin
+   if syms[s].ext = 2 then
+      if syms[s].npar > 16 then error(103)
 end;
 
 { -------------------------------------------------- structures, sets }
@@ -2139,17 +2359,17 @@ begin
    freereg(x.r)
 end;
 
-{ start a constant in PASDATA, label G<n> }
+{ start a constant in the unit's data CSECT, label G<n> }
 procedure dbegin(n: integer);
 begin
-   writeln(cod, 'PASDATA  CSECT');
+   wsect(ndata);
    write(cod, 'G', n:1);
    write(cod, ' ': 8 - ndigits(n))
 end;
 
 procedure dend;
 begin
-   writeln(cod, 'PASCODE  CSECT')
+   wsect(ncode)
 end;
 
 { a byte v, as two hex digits }
@@ -2756,7 +2976,7 @@ begin
       rx('L       ', t, 0, 0, 1);
       rx('L       ', u, 4, 0, 1)
    end else begin
-      acon(t, 'P', syms[s].adr);
+      gentry(t, s);
       body := syms[s].lev + 1;
       if level = body - 1 then
          rr('LR      ', u, 10)
@@ -2838,9 +3058,12 @@ begin
    if n > 0 then
       writeln(cod, '         MNOTE 12,''PASC370 FOUND ', n:1,
               ' ERRORS''');
-   writeln(cod, 'PASGLOB  CSECT');
-   writeln(cod, 'GLOBSIZE EQU   *-PASGLOB');
-   writeln(cod, '         END   P7@GO');
+   if unitmode then writeln(cod, '         END')
+   else begin
+      writeln(cod, 'PASGLOB  CSECT');
+      writeln(cod, 'GLOBSIZE EQU   *-PASGLOB');
+      writeln(cod, '         END   P7@GO')
+   end;
    writeln(cod, '* pasc370: ', n:1, ' errors');
    gflush
 end;

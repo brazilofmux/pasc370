@@ -4,7 +4,7 @@ The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
 SLOW-32 tree (`pascal/`, published in
 [slow32-public](https://github.com/brazilofmux/slow32-public)), taken at
 the SLOW-32 tree's commit
-`a775e8c8` on 2026-11-29. It is a copy, not a submodule: the S/370 port
+`ae15a7c9` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
 fixed point keeps both sides honest), and pulled here by hand; each pull
@@ -14,26 +14,26 @@ updates the commit and the table below.
 |---|---|
 | `src/head.pas`, `types.pas`, `vars.pas`, `scan.pas`, `parse.pas` | `pascal/src/` -- the front end, unchanged |
 | `src/s32/` | `pascal/src/s32/` -- SLOW-32's code generator, kept as the reference the S/370 one is written against; not built here |
-| `tests/m1` .. `m3err`, `l1`, `l1err`, `prt-verdicts.txt` | `pascal/tests/`, as of `8cece5e2` (wrapped to 72 columns); `NAME.exp370` and `NAME.err370` are this repository's own |
+| `tests/m1` .. `m3err`, `l1`, `l1err`, `ext`, `exterr`, `prt-verdicts.txt` | `pascal/tests/`, as of `ae15a7c9`; `NAME.exp370`, `NAME.err370`, `NAME.skip370` and `exterr/fortactual` are this repository's own |
 | `ref/slow32/` | p7's run-time (`p7rt.c`), build and test scripts, and README, as they were: the reference for `runtime/` and `tests/` here |
 
 `src/s370/` and `runtime/` are new here.
 
 ## Checking a copy
 
-The copied files are byte-identical to their originals at `a775e8c8`.
+The copied files are byte-identical to their originals at `ae15a7c9`.
 Their SHA-256 at the copy:
 
 ```
-4bbae266d5fee5d2e366fbb6e62b780e5ee06bce045c175383705721657f36a5  src/head.pas
-ffd2c1554ab0ae5fb0ec16cdb85da05871292b73c48567ba13c513ebbdc444c3  src/parse.pas
-273879bee19521eee15732f2bfd1624f955c637bfd9777c756a66923477eb039  src/scan.pas
-1d30a901979b21aaa8c47812cc2af84fa34599b3be6ed605887380b7e149ff65  src/types.pas
-50ef7f5eb0b2416785d621307aad8a821e7eac363b28239ff019ff58472f77c7  src/vars.pas
-d1c2a0e68f6fd2b2f15888dbf19e47d415370df315b9d24f9f1e596a105d4bb7  src/s32/const.pas
-d14540c3c7c76e0a9e2c45694168e239d16a420f6306c953b125f9f0836bd09c  src/s32/gen.pas
+71b73c0bd2cecb276675d0a79a978f8be1bfd9ffcd908a9c1dcd35e603f3028e  src/head.pas
+4ef1b334badef89db41189b651e514d42ffd3858018e43c9c1450459a75d76e3  src/parse.pas
+2fc27016359346a715438891141bd1f5d06dffc91781f6ca27b2037361f5880b  src/scan.pas
+f8ea5dee2b5df8bdb040a63f914695748b7022ce68b77e304f6da85241d526ec  src/types.pas
+6e4b906231d7609fc35bfe86b788c81e9783a87df2c8341e4204ef34e2c781d4  src/vars.pas
+a70be36c132fc08b3a326dddf3fb2328f0f50262738ed458890740acc2a7c118  src/s32/const.pas
+297b39887ebd51d7c23a6c18f06039c1c32d076b7b3e1992708feb303cb47205  src/s32/gen.pas
 b7e3609c9adc5cfa6927c556dbd0422432b1cc7e75815d6bad739cc08b40d36d  src/s32/type.pas
-77551fa4433fac9c5cea6c94273e9989a99dc2a6380fde19b2966f16755076f7  src/s32/var.pas
+42bf984ae56a4f719514b28a7121922894268f6e7876a6d971ede2426ba5f4a6  src/s32/var.pas
 ```
 
 To see what p7 has changed since:

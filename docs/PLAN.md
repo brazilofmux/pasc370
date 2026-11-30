@@ -134,6 +134,9 @@ they must, the compiler saying by name which one a program outgrew.
 - **P6:** against Stanford Pascal: speed, size, and the programs it
   ships with.
 - **P7:** era extensions, each with its oracle and none past what
-  1982 had: separate compilation (external procedures, callable from and
-  calling assembler, FORTRAN and COBOL), `otherwise`, record files and
-  explicit DD binding. Turbo Pascal is out of scope.
+  1982 had, under `(*$E+*)`.  Done 2026-11-30 (p7 `ae15a7c9`):
+  `otherwise`; segments compiled apart (PASCC) and linked with a
+  program; `external` and `fortran` directives, the latter calling
+  fort370 code in `tests/s370/fortcall`.  Still to come: COBOL
+  linkage, record files and explicit DD binding.  Turbo Pascal is out
+  of scope.

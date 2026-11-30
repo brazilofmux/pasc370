@@ -68,8 +68,10 @@ def install(out):
 
 
 def proc():
-    """jcl/PASCLG.jcl without its comment cards, to go instream"""
-    return ''.join(l for l in open(os.path.join(REPO, 'jcl', 'PASCLG.jcl'))
+    """jcl/PASCLG.jcl and PASCC.jcl without their comment cards, to go
+    instream"""
+    return ''.join(l for p in ('PASCLG.jcl', 'PASCC.jcl')
+                   for l in open(os.path.join(REPO, 'jcl', p))
                    if not l.startswith('//*'))
 
 
@@ -98,10 +100,23 @@ def run(progs, out, ddin=(), ddout=()):
                     f"//SYSUT2   DD DSN=&&D{k}X{i},DISP=(NEW,PASS),UNIT=SYSDA,\n"
                     f"//            SPACE=(CYL,(5,5)),\n"
                     f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n")
+        # a segment beside it (NAME.seg): PASCC on the guest, its deck
+        # to the link
+        seg = os.path.splitext(src)[0] + '.seg'
+        if os.path.exists(seg):
+            jcl += f"//S{k:<7} EXEC PASCC\n//PASC.SRC DD *\n"
+            for line in open(seg).read().split('\n'):
+                jcl += run370.card(line) + '\n'
+            jcl += ("/*\n"
+                    f"//ASM.SYSGO DD DSN=&&SG{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                    f"//            SPACE=(TRK,(10,10)),\n"
+                    f"//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)\n")
         jcl += f"//{step:<8} EXEC PASCLG\n//PASC.SRC DD *\n"
         for line in open(src).read().split('\n'):
             jcl += run370.card(line) + '\n'
         jcl += "/*\n"
+        if os.path.exists(seg):
+            jcl += f"//LKED.SYSIN DD DSN=&&SG{k},DISP=(OLD,DELETE)\n"
         jcl += f"//GO.SYSPRINT DD DSN=&&OUT{k},DISP=(OLD,PASS)\n"
         for dn, f in ddin:
             jcl += f"//GO.{dn.upper()} DD *\n"

@@ -17,6 +17,11 @@
 //*  run needs a //GO.F DD for.  Run-time errors are reported on
 //*  SYSTERM and end the step with code 12.
 //*
+//*  Segments ((*$E+*) segment name; ...) compiled by PASCC are linked
+//*  in with //LKED.SYSIN: their object decks, or INCLUDE cards naming
+//*  them in an object library (with a DD for it).  So is FORTRAN
+//*  called through the fortran directive.
+//*
 //*  REGION=8192K for the compiler: its tables take 3.6M of stack.
 //*
 //PASCLG   PROC SRCLIB='HERC01.PASC370.SRC',MEM=
@@ -42,6 +47,7 @@
 //LKED     EXEC PGM=IEWL,PARM='MAP,LET,LIST',REGION=2048K,
 //            COND=((4,LT,PASC),(8,LE,ASM))
 //SYSLIN   DD DSN=*.ASM.SYSGO,DISP=(OLD,DELETE)
+//         DD DDNAME=SYSIN
 //SYSLIB   DD DSN=HERC01.PASC370.PASCRT,DISP=SHR
 //SYSLMOD  DD DSN=&&LOAD(GO),DISP=(NEW,PASS),UNIT=SYSDA,
 //            SPACE=(TRK,(30,10,5))
