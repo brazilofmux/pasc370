@@ -2365,7 +2365,7 @@ begin
 end;
 
 { n bytes from the address in R1 to the address in R14 }
-procedure gmove(n: integer);
+procedure gmoven(n: integer);
 begin
    if n <= 0 then
    else if n <= 256 then ss('MVC     ', 0, n, 14, 0, 1)
@@ -2382,7 +2382,7 @@ procedure gcopy(var x, y: item; n: integer);
 begin
    gaddrto(14, x);
    gaddrto(1, y);
-   gmove(n);
+   gmoven(n);
    gfree(y);
    gfree(x)
 end;
@@ -2393,7 +2393,7 @@ procedure gcopyin(slot, local, n: integer);
 begin
    frx('LA      ', 14, local);
    frx('L       ', 1, slot);
-   gmove(n)
+   gmoven(n)
 end;
 
 procedure gselectable(var x: item);
@@ -2565,7 +2565,7 @@ begin
    if n.mode = mconst then begin
       gaddrto(14, x);
       gaddrto(1, y);
-      gmove(n.val)
+      gmoven(n.val)
    end else begin
       gaddrto(14, x);
       gaddrto(1, y);
@@ -3942,6 +3942,88 @@ begin
    end;
    freereg(n.r);
    freereg(x.r)
+end;
+
+{ ------------------------------------- Turbo's pointers and routines }
+
+{ x := the entry address of routine s (outermost: no static link) }
+procedure gprocaddr(s: integer; var x: item);
+begin
+   x.r := getreg;
+   gentry(x.r, s);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ a procedural variable's value v, kept in a temporary t before a call
+  through it pushes the slots }
+procedure gprocsave(var v, t: item);
+begin
+   gload(v);
+   gtempn(t, 4);
+   rx('ST      ', v.r, depth - t.adr, 0, 9);
+   freereg(v.r)
+end;
+
+{ a call through the entry address kept in temporary t, its argument
+  words in the slots; the routine is outermost, so its static link does
+  not matter }
+procedure gcallind(var t: item; save, mark: integer);
+var
+   n: integer;
+begin
+   n := gargs;
+   { gargs moved the stack pointer down by n }
+   rx('L       ', 15, depth - t.adr + n, 0, 9);
+   rr('LR      ', 0, 10);
+   rr('BALR    ', 14, 15);
+   gretmark(savl[save]);
+   gaftercall(n, save, mark)
+end;
+
+{ Move(src, dst, n) and FillChar(x, n, v): addresses in registers, n
+  and v loaded }
+procedure gmove(var s, d, n: item);
+begin
+   parg(0, d.r);
+   parg(1, s.r);
+   parg(2, n.r);
+   gcallrt('memmove ');
+   freereg(n.r);
+   freereg(d.r);
+   freereg(s.r)
+end;
+
+procedure gfill(var x, n, v: item);
+begin
+   parg(0, x.r);
+   parg(1, v.r);
+   parg(2, n.r);
+   gcallrt('memset  ');
+   freereg(v.r);
+   freereg(n.r);
+   freereg(x.r)
+end;
+
+{ o(x, n), x the address of a pointer variable in a register, n loaded
+  or 0: GetMem, FreeMem, Mark, Release }
+procedure gheap(o: opname; var x, n: item);
+begin
+   parg(0, x.r);
+   if n.mode = mreg then parg(1, n.r) else pargimm(1, 0);
+   gcallrt(o);
+   if n.mode = mreg then freereg(n.r);
+   freereg(x.r)
+end;
+
+{ x := MemAvail or MaxAvail }
+procedure gmemavail(var x: item);
+begin
+   gcallrt('p7_mavl ');
+   x.r := getreg;
+   rr('LR      ', x.r, 15);
+   x.mode := mreg;
+   x.pk := false
 end;
 
 { Turbo's ParamCount: the words of the step's PARM }

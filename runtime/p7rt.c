@@ -1247,6 +1247,55 @@ void p7_disp(void *p, int line)
     hfree(p);
 }
 
+
+/* Turbo's GetMem(p, n), FreeMem(p, n), Mark(p) and Release(p): p a
+   pointer variable's address.  The heap grows up from heap_lo by one
+   pointer, so a mark is that pointer, and Release takes it back there:
+   every block given since is gone, and so are the free blocks above it */
+void p7_getm(void **p, int n)
+{
+    *p = heap_get(n);
+}
+
+void p7_freem(void **p, int n)
+{
+    (void)n;
+    p7_disp(*p, 0);
+}
+
+void p7_mark(void **p, int n)
+{
+    (void)n;
+    *p = heap_hp;
+}
+
+void p7_rels(void **p, int n)
+{
+    char *m = (char *)*p;
+    unsigned **pp;
+    int k;
+    (void)n;
+    if (m < heap_lo || m > heap_hp)
+        return;
+    for (k = 0; k <= NCLASS; k++)
+        for (pp = &freel[k]; *pp; )
+            if ((char *)*pp >= m)
+                *pp = (unsigned *)(*pp)[1];
+            else
+                pp = (unsigned **)&(*pp)[1];
+    heap_hp = m;
+    p7_csave[148 / 4] = (int)(heap_hp + GUARD);
+}
+
+/* MemAvail and MaxAvail: what lies between the heap's top and the
+   stack, less the guard between them */
+int p7_mavl(void)
+{
+    char *sp = (char *)p7_csave[56 / 4];
+    long n = sp - heap_hp - GUARD;
+    return n > 0 ? (int)n : 0;
+}
+
 void p7_srng(unsigned char *s, int lo, int hi, int line)
 {
     int v;

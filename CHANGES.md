@@ -25,7 +25,11 @@ pinned so that the SHA256s in the notes reproduce.
 - An object's data and statics are gathered and written once, before
   END: a CSECT switch per constant was more changes of origin than IEWL
   takes, once the compiler grew past 100,000 lines of assembler.
-- The front end at p7 1587c789.
+- Turbo's pointers and procedural types (T5): `pointer`, `@`, `addr`,
+  casts, `absolute`, procedural variables called through, `GetMem`,
+  `FreeMem`, `Mark`, `Release`, `MemAvail`, `Move`, `FillChar`.  Mark
+  and Release are the heap's own pointer: it grows up from one end.
+- The front end at p7 372d54de.
 
 ## 2026-11-30
 
