@@ -28,3 +28,10 @@ After the toolchain upgrade (cc370 1.6.3, libc370 2.29.2, maclib370
 1.0.0, the same day): the self-compile 4.68 CPU seconds, byte for byte;
 sieve 3.65, fib 0.07, realsum 0.16, strs 0.08 -- unchanged within the
 noise.  77 tests and the PAT as before.
+
+Program-level variables addressed from R13 (CSAVE now heads PASGLOB, so a
+global within 4K is offset(13), with no address constant to load): sieve
+3.47, fib 0.07, realsum 0.12, strs 0.08.  realsum now beats Stanford's
+0.14.  The self-compile is unchanged (4.70): the compiler's tables live
+in a frame, not in PASGLOB.  77 tests, the PAT, and both self-host gates
+as before (62,910 lines).

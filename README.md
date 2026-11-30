@@ -17,11 +17,11 @@ run-time are new here.
 
 - **It compiles itself on MVS.** `PASC370`, the compiler built by its
   host build, compiles its own 6,300 lines on MVS 3.8j (TK5), read from
-  cards, and writes the host's 62,976 lines of assembler byte for byte
+  cards, and writes the host's 62,910 lines of assembler byte for byte
   (`bench/selfhost.sh`), in 4.7 CPU seconds.
-- **Against Stanford Pascal** on the same system it is about even:
-  faster on a sieve and a record sort, level on recursion, a little
-  behind on a real loop (`bench/results-2026-11-30.txt`).
+- **Against Stanford Pascal** on the same system it is faster on a
+  sieve, a record sort and a real loop, and level on recursion
+  (`bench/results-2026-11-30.txt`).
 - **The PAT** (Pascal-P5's acceptance test) prints P5's own output line
   for line, but for 45 lines that EBCDIC order or hexadecimal floating
   point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).

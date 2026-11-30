@@ -5,17 +5,20 @@
 
   Registers.  R13 holds CSAVE, one save area for calls into the C
   run-time, and never changes: such a call is LA 1,plist / L 15,=V(name)
-  / BALR 14,15, and the callee's STM/LM keeps R2-R12.  R12 and R11 are
-  the code bases of the routine being run (8K), R10 its frame, R9 the
-  stack pointer, R0, R1, R14 and R15 scratch, never live across a g*
-  call.  Expressions are evaluated in slots, used as a stack: a general
-  slot j is register 2 + j mod 7, a floating one FPR 2 * (j mod 4).
-  When an eighth general slot (fifth floating) is taken, the one 7 (4)
-  below goes to its home in the frame, and comes back when the slot
-  above it is freed.  So which slots are in registers depends only on
-  how many are in use, and a branch must leave as many in use as its
-  target has: the routines here that branch free first, with loads,
-  which keep the condition code.  An item's r is the register: 2..8, or
+  / BALR 14,15, and the callee's STM/LM keeps R2-R12.  CSAVE heads
+  PASGLOB, so a program-level variable is offset(13) when it lies
+  within 4K of PASGLOB, and =A(PASGLOB+offset) past that.  R12 and R11
+  are the code bases of the routine being run (8K), R10 its frame, R9
+  the stack pointer, R0, R1, R14 and R15 scratch, never live across a
+  g* call.  Expressions are evaluated in slots, used as a stack: a
+  general slot j is register 2 + j mod 7, a floating one FPR
+  2 * (j mod 4).  When an eighth general slot (fifth floating) is
+  taken, the one 7 (4) below goes to its home in the frame, and comes
+  back when the slot above it is freed.  So which slots are in
+  registers depends only on how many are in use, and a branch must
+  leave as many in use as its target has: the routines here that
+  branch free first, with loads, which keep the condition code.  An
+  item's r is the register: 2..8, or
   16 + f for FPR f.
 
   Frames.  The stack grows down.  A routine's frame top is the stack
@@ -707,12 +710,28 @@ begin
    pc := pc + 8
 end;
 
+{ the address of PASGLOB + d, past R13's reach, into register s }
+procedure gfarglob(s, d: integer);
+begin
+   wop('L       ');
+   writeln(cod, s:1, ',=A(PASGLOB+', d:1, ')');
+   pc := pc + 8
+end;
+
 { b and d such that d(b) addresses x, d in 0..4095; s is the scratch
   register to use if one is needed (1, 14 or 15).  x is a variable:
   mglob, mlocal, mind, mtemp or mstk }
 procedure addrof(var x: item; s: integer; var b, d: integer);
 begin
-   if x.mode = mglob then begin
+   if (x.mode = mglob) and (x.adr >= gbase) then begin
+      d := x.adr - gbase;
+      if d <= 4095 then b := 13
+      else begin
+         gfarglob(s, d);
+         b := s;
+         d := 0
+      end
+   end else if x.mode = mglob then begin
       acon(s, 'G', x.adr);
       b := s;
       d := 0
@@ -769,7 +788,9 @@ end;
   static item }
 procedure gla(r, n: integer);
 begin
-   acon(r, 'G', n)
+   if n < gbase then acon(r, 'G', n)
+   else if n - gbase <= 4095 then rx('LA      ', r, n - gbase, 0, 13)
+   else gfarglob(r, n - gbase)
 end;
 
 { the data label of real constant i: reals are loaded from literals }
@@ -1637,12 +1658,15 @@ begin
    rs('STM     ', 14, 12, 12, 13);
    gbases('P', mainlab);
    rr('LR      ', 2, 1);
-   rx('L       ', 15, 76, 0, 13);
+   { CSAVE heads PASGLOB; the C stack goes on where the caller's }
+   wop('L       ');
+   writeln(cod, '15,=A(PASGLOB)');
+   pc := pc + 8;
    rx('ST      ', 13, 4, 0, 15);
    rx('ST      ', 15, 8, 0, 13);
+   rx('L       ', 0, 76, 0, 13);
    rr('LR      ', 13, 15);
-   rx('LA      ', 15, csavesz, 0, 15);
-   rx('ST      ', 15, 76, 0, 13);
+   rx('ST      ', 0, 76, 0, 13);
    { p7_init(argc, argv, input, output, csave, globals, their size) }
    ss('MVC     ', cplist, 8, 13, 0, 2);
    gla(15, inlab);
@@ -1650,12 +1674,10 @@ begin
    gla(15, outlab);
    rx('ST      ', 15, cplist + 12, 0, 13);
    rx('ST      ', 13, cplist + 16, 0, 13);
-   wop('L       ');
-   writeln(cod, '15,=A(PASGLOB)');
-   pc := pc + 8;
+   rx('LA      ', 15, csavesz, 0, 13);
    rx('ST      ', 15, cplist + 20, 0, 13);
    wop('L       ');
-   writeln(cod, '15,=A(GLOBSIZE)');
+   writeln(cod, '15,=A(GLOBSIZE-', csavesz:1, ')');
    pc := pc + 8;
    rx('ST      ', 15, cplist + 24, 0, 13);
    callc('p7_init ');
@@ -1693,8 +1715,8 @@ begin
    wps('DS      ');
    writeln(cod, size:1, 'X');
    writeln(cod, 'PASCODE  CSECT');
-   globsize := globsize + (size + 7) div 8 * 8;
-   gglobal := n
+   gglobal := gbase + csavesz + globsize;
+   globsize := globsize + (size + 7) div 8 * 8
 end;
 
 { live floating slots are saved around a call into C, which may use the
@@ -1780,6 +1802,9 @@ begin
    writeln(cod, '* pasc370: ISO 7185 Pascal for S/370');
    writeln(cod, 'PASCODE  CSECT');
    writeln(cod, '         ENTRY P7@GO');
+   writeln(cod, 'PASGLOB  CSECT');
+   writeln(cod, 'CSAVE    DS    ', csavesz div 8:1, 'D');
+   writeln(cod, 'PASCODE  CSECT');
    writeln(cod, 'P7@GO    DS    0H');
    writeln(cod, '         USING *,15');
    writeln(cod, '         L     15,=V(@@CRT0)');
@@ -1835,7 +1860,7 @@ end;
 
 procedure gselectable(var x: item);
 begin
-   if (x.mode = mglob) or (x.mode = mtemp) or
+   if ((x.mode = mglob) and (x.adr < gbase)) or (x.mode = mtemp) or
       ((x.mode = mlocal) and (x.lev <> level)) then begin
       gaddr(x);
       x.mode := mind;
