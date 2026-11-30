@@ -20,3 +20,7 @@
       INTEGER K
       K = K + 1
       END
+      SUBROUTINE CCOPY(C, D)
+      LOGICAL*1 C, D
+      D = C
+      END

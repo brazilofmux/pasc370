@@ -7,10 +7,12 @@ type ivec = array [1..5] of integer;
 var a: ivec;
     r: rvec;
     i, k: integer;
+    ch: char;
 function dhyp2(x, y: real): real; fortran;
 function isum(n: integer; var v: ivec): integer; fortran;
 procedure scale(n: integer; var v: rvec; f: real); fortran;
 procedure bump(var k: integer); fortran;
+procedure ccopy(c: char; var d: char); fortran;
 begin
    for i := 1 to 5 do a[i] := i * i;
    writeln('isum ', isum(5, a):1);
@@ -22,5 +24,8 @@ begin
    k := 41;
    bump(k);
    writeln('bump ', k:1);
-   writeln('nested ', isum(2, a) + trunc(dhyp2(1.0, 2.0)):1)
+   writeln('nested ', isum(2, a) + trunc(dhyp2(1.0, 2.0)):1);
+   ch := '?';
+   ccopy('Q', ch);
+   writeln('char ', ch, ' ', ord(ch) = ord('Q'))
 end.
