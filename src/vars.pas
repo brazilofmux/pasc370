@@ -125,3 +125,18 @@ var
      source with $E+): otherwise, external, fortran, segment }
    extend: boolean;
    unitmode: boolean;        { compiling a segment, not a program }
+   { Turbo Pascal's dialect (docs/plans/turbo.md): a target sets it in
+     ginit, a source with $MODE TURBO }
+   turbo: boolean;
+   rangecheck: boolean;      { index and subrange checks: Turbo's $R }
+   begun: boolean;           { the first symbol is read: too late to
+                               change the dialect }
+   { Turbo's integer types; its longint is tint, and its integer
+     tint16 }
+   tshort, tbyte, tint16, tword: integer;
+   randsym: integer;         { Turbo's RandSeed }
+   tpstrs: array [0..255] of integer;   { Turbo's string[n] types }
+   vstrict: boolean;         { Turbo's $V: a var string parameter's
+                               actual has its very length }
+   { each open block's label before its epilogue: Turbo's exit }
+   exitlab: array [0..scopemax] of integer;

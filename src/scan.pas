@@ -124,7 +124,11 @@ begin
   106: write(output, 'external names alike in their first ',
              'characters');
   107: write(output, 'not supported by this target');
-  108: write(output, 'file name must be a string')
+  108: write(output, 'file name must be a string');
+  109: write(output, 'invalid compiler directive');
+  110: write(output, 'compiler directive not supported yet');
+  111: write(output, 'goto out of a routine');
+  112: write(output, 'invalid string length')
    end
 end;
 
@@ -223,37 +227,90 @@ begin
    newreal := realtop
 end;
 
-{ A comment starting with '$' holds options, letters each followed by
-  + or -, separated by commas, as Stanford Pascal and Pascal/VS write
-  them: E+ takes the era's extensions.  Other letters are passed
-  over. }
+{ the next word of a comment's options, lower case, cut to 8 }
+procedure optword(var w: optname; var n: integer);
+var
+   i: integer;
+begin
+   for i := 1 to 8 do w[i] := ' ';
+   n := 0;
+   while isletter[ch] do begin
+      n := n + 1;
+      if n <= 8 then w[n] := lower[ch];
+      nextch
+   end
+end;
+
+{ switch c (a letter) turned on or off }
+procedure switch(c: char; on: boolean);
+begin
+   if not turbo then begin
+      { Stanford Pascal's and Pascal/VS's letters; the others are
+        passed over }
+      if c = 'e' then extend := on;
+      if c = 'l' then begin
+         { the line holding the comment was read before the listing
+           began }
+         if on and not listing then listline;
+         listing := on
+      end
+   end else if c = 'r' then
+      rangecheck := on
+   else if c = 'v' then
+      vstrict := on
+   else if (c = 'b') or (c = 'i') then begin
+      { complete boolean evaluation, and I/O errors left to
+        IOResult: not yet }
+      if (c = 'b') = on then error(110)
+   end else if (c <> 'a') and (c <> 'd') and (c <> 'e') and
+               (c <> 'f') and (c <> 'l') and (c <> 'n') and
+               (c <> 'o') and (c <> 's') then
+      error(109)
+end;
+
+{ A comment starting with '$' holds options.  Switches are letters
+  each followed by + or -, separated by commas: Stanford Pascal's and
+  Pascal/VS's in ISO mode (E+ takes the era's extensions, L+ lists),
+  Turbo Pascal's in Turbo mode.  MODE TURBO and MODE ISO (Free
+  Pascal's spelling) choose the dialect; in Turbo mode a directive
+  with a parameter is Turbo's ($M sizes, passed over). }
 procedure options;
 var
-   c: char;
+   w: optname;
+   n: integer;
    more: boolean;
 begin
    if ch = '$' then begin
       nextch;
       more := true;
-      while more do
-         if isletter[ch] then begin
-            c := lower[ch];
+      while more do begin
+         optword(w, n);
+         more := false;
+         if n = 0 then begin
+            if turbo then error(109)
+         end else if (n = 1) and ((ch = '+') or (ch = '-')) then begin
+            switch(w[1], ch = '+');
             nextch;
-            if (ch = '+') or (ch = '-') then begin
-               if c = 'e' then extend := ch = '+';
-               if c = 'l' then begin
-                  { the line holding the comment was read before
-                    the listing began }
-                  if (ch = '+') and not listing then listline;
-                  listing := ch = '+'
-               end;
-               nextch;
-               more := ch = ',';
-               if more then nextch
-            end else
-               more := false
-         end else
-            more := false
+            more := ch = ',';
+            if more then nextch
+         end else if w = 'mode    ' then begin
+            while ch = ' ' do nextch;
+            optword(w, n);
+            { Turbo's checks are off unless asked for }
+            if begun then error(109);
+            if w = 'turbo   ' then turbo := true
+            else if w = 'iso     ' then turbo := false
+            else error(109);
+            rangecheck := not turbo
+         end else if turbo then
+            if (n = 1) and (w[1] = 'm') then
+               { stack and heap sizes: nothing to do }
+            else if (n = 1) and ((w[1] = 'i') or (w[1] = 'l')) then
+               { a file to include, an object file to link: not yet }
+               error(110)
+            else
+               error(109)
+      end
    end
 end;
 
@@ -279,6 +336,34 @@ begin
    nextch
 end;
 
+{ 32-bit two's complement values as two 16-bit halves (0..65535 each),
+  for the bit operations of Turbo's constants, without overflow }
+procedure split16(v: integer; var h, l: integer);
+var
+   u: integer;
+begin
+   if v >= 0 then begin
+      h := v div 65536;
+      l := v mod 65536
+   end else begin
+      u := v + maxint + 1;       { v + 2^31 }
+      h := u div 65536 + 32768;
+      l := u mod 65536
+   end
+end;
+
+function join16(h, l: integer): integer;
+begin
+   if h >= 32768 then join16 := (h - 65536) * 65536 + l
+   else join16 := h * 65536 + l
+end;
+
+{ Turbo identifiers may hold an underscore }
+function idchar(c: char): boolean;
+begin
+   idchar := isletter[c] or isdigit[c] or turbo and (c = '_')
+end;
+
 procedure getsym;
 var
    i, lo, hi, mid, d, startline, e10, ex: integer;
@@ -297,9 +382,9 @@ begin
          done := true;
          if atend then
             sy := seof
-         else if isletter[ch] then begin
+         else if isletter[ch] or turbo and (ch = '_') then begin
             idlen := 0;
-            while isletter[ch] or isdigit[ch] do begin
+            while idchar(ch) do begin
                if idlen = maxidlen then error(7);
                idlen := idlen + 1;
                idbuf[idlen] := lower[ch];
@@ -321,8 +406,35 @@ begin
                      lo := mid + 1
                   else
                      hi := mid - 1
-               end
+               end;
+               { Turbo's reserved words; identifiers in ISO 7185 }
+               if turbo and (sy = sident) then
+                  if key = 'shl      ' then sy := sshl
+                  else if key = 'shr      ' then sy := sshr
+                  else if key = 'xor      ' then sy := sxor
+                  else if key = 'string   ' then sy := sstrkw
             end
+         end else if turbo and (ch = '$') then begin
+            { Turbo's hexadecimal: up to 32 bits, two's complement }
+            nextch;
+            hi := 0;
+            lo := 0;
+            i := 0;
+            while isdigit[ch] or (lower[ch] >= 'a') and
+                  (lower[ch] <= 'f') do begin
+               if isdigit[ch] then d := ord(ch) - ord('0')
+               else d := ord(lower[ch]) - ord('a') + 10;
+               lo := lo * 16 + d;
+               hi := hi * 16 + lo div 65536;
+               lo := lo mod 65536;
+               if hi > 65535 then error(3);
+               i := i + 1;
+               nextch
+            end;
+            if i = 0 then error(3);
+            if idchar(ch) then error(93);
+            ival := join16(hi, lo);
+            sy := snumber
          end else if isdigit[ch] then begin
             realnd := 0;
             while isdigit[ch] do begin
@@ -369,7 +481,7 @@ begin
                if eneg then e10 := e10 - ex else e10 := e10 + ex
             end;
             if not pending then
-               if isletter[ch] then error(93);
+               if idchar(ch) and not isdigit[ch] then error(93);
             if isreal then begin
                sy := srealnum;
                realexp := e10
@@ -382,31 +494,66 @@ begin
                end;
                sy := snumber
             end
-         end else if ch = '''' then begin
+         end else if (ch = '''') or turbo and (ch = '#') then begin
             strlen := 0;
-            startline := lineno;
-            nextch;
             repeat
-               if atend or (lineno <> startline) then error(4);
-               if ch = '''' then begin
+               if ch = '#' then begin
+                  { Turbo: #13, #$0D, a character by its code }
                   nextch;
-                  if ch = '''' then begin
-                     if strlen = strmax then error(8);
-                     strlen := strlen + 1;
-                     strbuf[strlen] := '''';
+                  d := 0;
+                  i := 0;
+                  if ch = '$' then begin
                      nextch;
-                     done := false
+                     while isdigit[ch] or (lower[ch] >= 'a') and
+                           (lower[ch] <= 'f') do begin
+                        if isdigit[ch] then
+                           d := d * 16 + ord(ch) - ord('0')
+                        else
+                           d := d * 16 + ord(lower[ch]) - ord('a') + 10;
+                        if d > 255 then error(3);
+                        i := i + 1;
+                        nextch
+                     end
                   end else
-                     done := true
-               end else begin
+                     while isdigit[ch] do begin
+                        d := d * 10 + ord(ch) - ord('0');
+                        if d > 255 then error(3);
+                        i := i + 1;
+                        nextch
+                     end;
+                  if i = 0 then error(3);
                   if strlen = strmax then error(8);
                   strlen := strlen + 1;
-                  strbuf[strlen] := ch;
+                  strbuf[strlen] := chr(d)
+               end else begin
+                  startline := lineno;
                   nextch;
-                  done := false
+                  repeat
+                     if atend or (lineno <> startline) then error(4);
+                     if ch = '''' then begin
+                        nextch;
+                        if ch = '''' then begin
+                           if strlen = strmax then error(8);
+                           strlen := strlen + 1;
+                           strbuf[strlen] := '''';
+                           nextch;
+                           done := false
+                        end else
+                           done := true
+                     end else begin
+                        if strlen = strmax then error(8);
+                        strlen := strlen + 1;
+                        strbuf[strlen] := ch;
+                        nextch;
+                        done := false
+                     end
+                  until done
                end
-            until done;
-            if strlen = 0 then error(89);
+            { Turbo: 'abc'#13#10'def' is one string }
+            until not (turbo and ((ch = '#') or (ch = '''')));
+            done := true;
+            { Turbo has the empty string }
+            if (strlen = 0) and not turbo then error(89);
             sy := sstring
          end else if ch = '{' then begin
             nextch;
@@ -628,6 +775,10 @@ begin
    for i := 1 to 10 do isdigit[digs[i]] := true;
    extend := false;
    unitmode := false;
+   turbo := false;
+   rangecheck := true;
+   begun := false;
+   vstrict := true;
    setkw(1, 'and      ', sand);
    setkw(2, 'array    ', sarray);
    setkw(3, 'begin    ', sbegin);

@@ -33,6 +33,8 @@ pass=0; fail=0; skip=0
 run=()
 for src in "$T"/*/*.pas; do
     n="$(basename "${src%.pas}")"
+    # Turbo's tests (tp, tperr): Turbo mode is not on S/370 yet
+    case "$src" in "$T"/tp/*|"$T"/tperr/*) continue ;; esac
     if [ $# -gt 0 ]; then
         hit=0; for a in "$@"; do [ "$a" = "$n" ] && hit=1; done
         [ $hit = 1 ] || continue

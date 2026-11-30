@@ -35,6 +35,8 @@ one() {   # source, committed assembler
 }
 for f in tests/*/*.pas bench/progs/*.pas; do
     b=${f%.pas}
+    # Turbo's tests: not on S/370 yet
+    case $f in tests/tp/*|tests/tperr/*) continue ;; esac
     [ -f "$b.err" ] || [ -f "$b.err370" ] && continue
     one "$f" "$b.asm"
 done

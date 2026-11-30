@@ -4,7 +4,7 @@ The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
 SLOW-32 tree (`pascal/`, published in
 [slow32-public](https://github.com/brazilofmux/slow32-public)), taken at
 the SLOW-32 tree's commit
-`d0414321` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
+`7b8bd3d9` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
 fixed point keeps both sides honest), and pulled here by hand; each pull
@@ -21,17 +21,17 @@ updates the commit and the table below.
 
 ## Checking a copy
 
-The copied files are byte-identical to their originals at `d0414321`.
+The copied files are byte-identical to their originals at `7b8bd3d9`.
 Their SHA-256 at the copy:
 
 ```
-ee116ce7017320a555d7e533dc9cd351688ad4ef9cd07607fc35b9a7ef41cb27  src/head.pas
-d9e4b3f25c383e8657145fff44080bdd1c7a0afe115198312d3e41d42f167c00  src/parse.pas
-388ce59bd3e8e0e4cdd785d7eaa87f7eb3f09c48b8db9d11b2b9495432341621  src/scan.pas
-f8ea5dee2b5df8bdb040a63f914695748b7022ce68b77e304f6da85241d526ec  src/types.pas
-61df0749cee732c12858cc332938316fb264d299bf4ebc6c1b7eafd218ab8713  src/vars.pas
+128c517cff7e831ea45f4c15e3dc3657171c0c00c5265b7d734f382069f3c461  src/head.pas
+17f4df2cb84a5d1694f42e757b7e1ad4606dd2b580c97c6eabc1eaa892e7c42f  src/parse.pas
+1bdc6ab623f18dd2e5e28a47df95e71969f4250f3c3f02a61d2cd58e0745b362  src/scan.pas
+f86d6ae872fcc2d2f9ac4eb27066f81eea448ae942041e8849f25d4e936a1fd2  src/types.pas
+833b76dc3b27bebf92a847353960085862ab29d91554ac7abbb08064acbfe751  src/vars.pas
 a70be36c132fc08b3a326dddf3fb2328f0f50262738ed458890740acc2a7c118  src/s32/const.pas
-bbd3318bbd61a480732e0d995a416b054461f2bbc4728564d24e3061e39206da  src/s32/gen.pas
+0c51515914243222fe289dff76d47cc7533c4997b0683c3c2f5d8267d7f7ca65  src/s32/gen.pas
 b7e3609c9adc5cfa6927c556dbd0422432b1cc7e75815d6bad739cc08b40d36d  src/s32/type.pas
 42bf984ae56a4f719514b28a7121922894268f6e7876a6d971ede2426ba5f4a6  src/s32/var.pas
 ```

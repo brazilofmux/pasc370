@@ -74,6 +74,15 @@ begin
    for k := 0 to n - 1 do write(cod, upc(pool[syms[s].name + k]))
 end;
 
+{ Turbo mode is not on S/370 yet: refused, once }
+procedure noturbo;
+begin
+   if turbo and not turbonote then begin
+      turbonote := true;
+      error(107)
+   end
+end;
+
 function ndigits(n: integer): integer;
 var
    k: integer;
@@ -1884,6 +1893,7 @@ end;
   the Pascal stack }
 procedure gmainentry(inlab, outlab: integer);
 begin
+   noturbo;
    rtenter(0, mainlab);
    curbase := mainlab;
    inmain := true;
@@ -2056,6 +2066,7 @@ begin
    globsize := 0;
    mainlab := gnewlabel;
    started := false;
+   turbonote := false;
    { on MVS (an EBCDIC host) the compiler lists its source on SYSPRINT,
      as the era's compilers did; a cross compiler on an ASCII host
      lists only when an L+ option asks }
@@ -3121,6 +3132,168 @@ end;
 
 { the end: the size of the program-level variables, and END.  After an
   error this may come in the middle of a routine }
+{ ------------------------------------------------- Turbo Pascal
+
+  p7's Turbo mode (the MODE TURBO directive) is not on S/370 yet:
+  Turbo's byte and halfword integers, byte-packed records and strings
+  need the generator's own work.  Until then a Turbo program is
+  refused, once (107), and the hooks Turbo mode calls refuse it too. }
+function gdatabegin: integer;
+begin
+   noturbo;
+   gdatabegin := gnewlabel
+end;
+
+procedure gdatum(size, v: integer);
+begin
+   noturbo
+end;
+
+procedure gdataspace(n: integer);
+begin
+   noturbo
+end;
+
+procedure gdatareal(i: integer);
+begin
+   noturbo
+end;
+
+procedure gdataend;
+begin
+   noturbo
+end;
+
+procedure ghalt(var x: item);
+begin
+   noturbo
+end;
+
+procedure grandomize(var seed: item);
+begin
+   noturbo
+end;
+
+procedure grandom(var seed, x: item; real: boolean);
+begin
+   noturbo
+end;
+
+procedure gupcase(var x: item);
+begin
+   noturbo
+end;
+
+procedure gnorm(var x: item; t: integer);
+begin
+   noturbo
+end;
+
+procedure gbitnot(var x: item);
+begin
+   noturbo
+end;
+
+procedure gbyteop(code: integer; var x: item);
+begin
+   noturbo
+end;
+
+procedure gincr(var x, n: item; up: boolean);
+begin
+   noturbo
+end;
+
+procedure gfilestr(var f, x: item; n: integer);
+begin
+   noturbo
+end;
+
+procedure gstrarg(var t: item);
+begin
+   noturbo
+end;
+
+procedure gstrarr(var x, t: item; n: integer);
+begin
+   noturbo
+end;
+
+procedure gstrasg(var x, y: item; n: integer);
+begin
+   noturbo
+end;
+
+procedure gstrcat(var x, y: item);
+begin
+   noturbo
+end;
+
+procedure gstrchar(var x, t: item);
+begin
+   noturbo
+end;
+
+procedure gstrcmp(op: symbol; var x, y: item; charx: boolean);
+begin
+   noturbo
+end;
+
+procedure gstrcopy(var x, i, n: item);
+begin
+   noturbo
+end;
+
+procedure gstrcopyin(slot, local, n: integer);
+begin
+   noturbo
+end;
+
+procedure gstrdel(var s, i, n: item);
+begin
+   noturbo
+end;
+
+procedure gstrempty(var t: item);
+begin
+   noturbo
+end;
+
+procedure gstrins(var x, s, i: item; n: integer);
+begin
+   noturbo
+end;
+
+procedure gstrpos(var x, y: item);
+begin
+   noturbo
+end;
+
+procedure gstrresult(var t: item);
+begin
+   noturbo
+end;
+
+procedure gstrstr(var x, w, d, s: item; n: integer; real: boolean);
+begin
+   noturbo
+end;
+
+procedure gtempn(var x: item; n: integer);
+begin
+   noturbo
+end;
+
+procedure gval(var s, v, c: item; real: boolean);
+begin
+   noturbo
+end;
+
+procedure gwrtstr(var x, w, f: item);
+begin
+   noturbo
+end;
+
 { PASRTAB, the routines for a traceback: their count, then for each
   its first and last address and its name, a length and 31 bytes }
 procedure wrtab;

@@ -8,6 +8,7 @@ P=out/pasc370
 n=0; bad=0
 for f in tests/*/*.pas; do
     b=${f%.pas}
+    case $f in tests/tp/*|tests/tperr/*) continue ;; esac
     e=$b.err; [ -f "$b.err370" ] && e=$b.err370
     [ -f "$e" ] || continue
     # a verdict S/370 does not share (p7's fortran refusal)

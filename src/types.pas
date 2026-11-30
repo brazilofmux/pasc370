@@ -9,15 +9,20 @@ type
              slabel, smod, snil, snot, sof, sor, spacked, sprocedure,
              sprogram,
              srecord, srepeat, sset, sthen, sto, stype, suntil, svar,
-             swhile, swith, seof);
+             swhile, swith,
+             sshl, sshr, sxor, sstrkw,   { Turbo Pascal's, in its
+                                           mode only }
+             seof);
 
    kwname = packed array [1..9] of char;
+   optname = packed array [1..8] of char;   { a directive's word }
 
    idclass = (cconst, ctype, cvar, cproc, cfunc, cstdproc, cstdfunc,
               cbound);    { a conformant array's bound: adr holds it }
 
    typform = (fint, fbool, fchar, fenum, fsubr, fpointer,
-              farray, frecord, fset, freal, ffile);
+              farray, frecord, fset, freal, ffile,
+              fstr);    { Turbo's string[n]: a length byte, n chars }
 
    { a front-end operand: what the code generator is handed }
    itemmode = (mconst,   { val }

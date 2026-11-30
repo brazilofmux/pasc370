@@ -35,6 +35,133 @@ begin
    x.pk := false
 end;
 
+{ ------------------------------------------- Turbo Pascal's integers }
+
+{ the room a component of n bytes takes: Turbo packs records and
+  arrays to the byte }
+function room(n: integer): integer;
+begin
+   if turbo then room := n else room := galign(n)
+end;
+
+{ the smallest of shortint, byte, integer, word and longint holding
+  lo..hi }
+function stdint(lo, hi: integer): integer;
+begin
+   if (lo >= -128) and (hi <= 127) then stdint := tshort
+   else if (lo >= 0) and (hi <= 255) then stdint := tbyte
+   else if (lo >= -32768) and (hi <= 32767) then stdint := tint16
+   else if (lo >= 0) and (hi <= 65535) then stdint := tword
+   else stdint := tint
+end;
+
+{ the values operand x may have, as Turbo sees them: a constant its
+  own, anything else all of its standard integer type's }
+procedure irange(var x: item; var lo, hi: integer);
+var
+   t: integer;
+begin
+   if x.mode = mconst then begin
+      lo := x.val;
+      hi := x.val
+   end else begin
+      t := x.typ;
+      if typs[t].form <> fint then t := stdint(typs[t].lo, typs[t].hi);
+      lo := typs[t].lo;
+      hi := typs[t].hi
+   end
+end;
+
+{ the type an operation on lo..hi is done in: the smallest of integer,
+  word and longint holding them (bytes and shortints are worked as
+  integers) }
+function worktype(lo, hi: integer): integer;
+begin
+   if (lo >= -32768) and (hi <= 32767) then worktype := tint16
+   else if (lo >= 0) and (hi <= 65535) then worktype := tword
+   else worktype := tint
+end;
+
+{ x op y's type, held to TP 5.5: what holds both operands }
+function arithtype(var x, y: item): integer;
+var
+   lo, hi, l2, h2: integer;
+begin
+   irange(x, lo, hi);
+   irange(y, l2, h2);
+   if l2 < lo then lo := l2;
+   if h2 > hi then hi := h2;
+   arithtype := worktype(lo, hi)
+end;
+
+{ x's own standard type, for what Turbo does in it unwidened: not,
+  succ, pred }
+function owntype(var x: item): integer;
+var
+   lo, hi: integer;
+begin
+   irange(x, lo, hi);
+   owntype := stdint(lo, hi)
+end;
+
+{ a lone operand's: op x }
+function unitype(var x: item): integer;
+var
+   lo, hi: integer;
+begin
+   irange(x, lo, hi);
+   unitype := worktype(lo, hi)
+end;
+
+{ -------------------------------------------- Turbo Pascal's strings }
+
+{ string[n], made once for each n }
+function tpstr(n: integer): integer;
+var
+   t: integer;
+begin
+   if tpstrs[n] = 0 then begin
+      t := newtype(fstr, n + 1);
+      typs[t].base := tchar;
+      typs[t].lo := 0;
+      typs[t].hi := n;
+      tpstrs[n] := t
+   end;
+   tpstr := tpstrs[n]
+end;
+
+function istp(t: integer): boolean;
+begin
+   istp := typs[t].form = fstr
+end;
+
+{ what Turbo takes as a string: a string, a char, a packed array of
+  char (a literal among them) }
+function strish(var x: item): boolean;
+begin
+   strish := istp(x.typ) or isstring(x.typ) or (host(x.typ) = tchar)
+end;
+
+{ x made a Turbo string: a char or a char array copied into a
+  temporary }
+procedure tostr(var x: item);
+var
+   t: item;
+begin
+   if istp(x.typ) then
+   else if host(x.typ) = tchar then begin
+      gload(x);
+      gstrchar(x, t);
+      x := t;
+      x.typ := tpstr(255)
+   end else if isstring(x.typ) then begin
+      gstrarr(x, t, typs[x.typ].hi);
+      x := t;
+      x.typ := tpstr(255)
+   end else
+      error(29)
+end;
+
 { the current identifier, which must be declared }
 function declared: integer;
 var
@@ -50,7 +177,45 @@ end;
 
 { a constant: [sign] (unsigned number or constant identifier), or a
   character string of length one }
+procedure expression(var x: item); forward;
+
+procedure simpleexpr(var x: item); forward;
+
+procedure isoconstant(var t, v: integer); forward;
+
+{ a constant: in Turbo mode any constant expression but a string; full
+  (relations too) in a const part, simple elsewhere, where an = or a
+  .. may follow (set of 0..15 = [...]) }
+procedure constexpr(full: boolean; var t, v: integer);
+var
+   s: integer;
+   str: boolean;
+   x: item;
+begin
+   str := sy = sstring;
+   if turbo and (sy = sident) then begin
+      s := lookup;
+      if s > 0 then
+         if syms[s].typ > 0 then
+            str := (syms[s].cls = cconst) and isstring(syms[s].typ)
+   end;
+   if turbo and not str then begin
+      if full then expression(x) else simpleexpr(x);
+      if x.mode <> mconst then error(28);
+      t := x.typ;
+      v := x.val
+   end else
+      isoconstant(t, v)
+end;
+
 procedure constant(var t, v: integer);
+begin
+   constexpr(false, t, v)
+end;
+
+{ ISO 7185's constant: a number, a named constant, or a string, signed
+  if a number }
+procedure isoconstant;
 var
    signed, neg: boolean;
    s, i: integer;
@@ -74,7 +239,10 @@ begin
       v := syms[s].val;
       getsym
    end else if (sy = sstring) and not signed then begin
-      if strlen = 1 then begin
+      if strlen = 0 then begin
+         t := tpstr(0);           { Turbo's empty string }
+         v := 0
+      end else if strlen = 1 then begin
          t := tchar;
          v := gchar(strbuf[1])
       end else begin
@@ -175,7 +343,7 @@ begin
       for f := first to lastf do begin
          flds[f].typ := t;
          flds[f].off := off;
-         off := off + galign(typs[t].size)
+         off := off + room(typs[t].size)
       end;
       more := false;
       if sy = ssemicolon then begin
@@ -198,7 +366,7 @@ begin
          addfield(tagt);
          flds[last].off := off;
          flds[last].istag := true;
-         off := off + galign(typs[tagt].size)
+         off := off + room(typs[tagt].size)
       end else begin
          for k := 1 to maxidlen do idbuf[k] := tagname[k];
          idlen := taglen;
@@ -261,7 +429,11 @@ begin
    if host(t1) <> host(t2) then error(29);
    if not isordinal(t1) then error(61);
    if lo > hi then error(64);
-   t := newtype(fsubr, scalarsize);
+   if not turbo then t := newtype(fsubr, scalarsize)
+   else if host(t1) = tint then
+      t := newtype(fsubr, typs[stdint(lo, hi)].size)
+   else
+      t := newtype(fsubr, typs[host(t1)].size);
    typs[t].base := host(t1);
    typs[t].lo := lo;
    typs[t].hi := hi;
@@ -300,7 +472,7 @@ begin
    typs[t].hi := hi;
    typs[t].pk := pk and bytesized(el);
    typs[t].packd := pk;
-   if typs[t].pk then n := 1 else n := galign(typs[el].size);
+   if typs[t].pk then n := 1 else n := room(typs[el].size);
    { hi - lo cannot overflow unless the bounds' signs differ }
    if lo < 0 then
       if hi > 0 then
@@ -353,7 +525,21 @@ begin
       until sy <> scomma;
       expect(srparen, 17);
       typs[t].lo := 0;
-      typs[t].hi := n - 1
+      typs[t].hi := n - 1;
+      if turbo then
+         if n <= 256 then typs[t].size := 1 else typs[t].size := 2
+   end else if sy = sstrkw then begin
+      { Turbo's string[n], string being string[255] }
+      getsym;
+      n := 255;
+      if sy = slbrack then begin
+         getsym;
+         constant(s, n);
+         if host(s) <> tint then error(30);
+         if (n < 1) or (n > 255) then error(112);
+         expect(srbrack, 16)
+      end;
+      t := tpstr(n)
    end else if sy = sarray then begin
       getsym;
       expect(slbrack, 16);
@@ -365,7 +551,7 @@ begin
       off := 0;
       last := 0;
       fieldlist(t, off, last);
-      typs[t].size := galign(off);
+      typs[t].size := room(off);
       expect(send, 23)
    end else if sy = sset then begin
       getsym;
@@ -379,7 +565,7 @@ begin
       expect(sof, 22);
       s := typeden;
       if hasfile(s) then error(98);
-      t := newtype(ffile, filehdr + galign(typs[s].size));
+      t := newtype(ffile, filehdr + room(typs[s].size));
       typs[t].base := s
    end
    else if sy = sident then begin
@@ -536,7 +722,7 @@ begin
       bound(el, true, hi);
       gcsize(st, lo, hi, s, true)
    end else
-      mkconst(st, tint, galign(typs[el].size))
+      mkconst(st, tint, room(typs[el].size))
 end;
 
 { the bytes array t takes, likewise }
@@ -555,7 +741,6 @@ end;
 
 { -------------------------------------------------------- expressions }
 
-procedure expression(var x: item); forward;
 
 { the identifier in idbuf as a field of an open with statement: x is
   that field, and the identifier has been read }
@@ -592,6 +777,16 @@ begin
          getsym;
          repeat
             t := x.typ;
+            if istp(t) then begin
+               { Turbo: s[i], s[0] its length byte }
+               m := gtempmark;
+               expression(i);
+               if host(i.typ) <> tint then error(29);
+               if i.mode <> mconst then gload(i);
+               grelease(m);
+               gindex(x, i, 0, typs[t].hi, 1, true);
+               x.typ := tchar
+            end else begin
             if typs[t].form <> farray then error(67);
             m := gtempmark;
             expression(i);
@@ -609,9 +804,10 @@ begin
                gindex(x, i, typs[t].lo, typs[t].hi, 1, true)
             else
                gindex(x, i, typs[t].lo, typs[t].hi,
-                      galign(typs[typs[t].base].size), false);
+                      room(typs[typs[t].base].size), false);
             if typs[t].packd then x.novar := true;
-            x.typ := typs[t].base;
+            x.typ := typs[t].base
+            end;
             done := sy <> scomma;
             if not done then getsym
          until done;
@@ -698,6 +894,54 @@ begin
    end
 end;
 
+{ and, or or xor of two 16-bit halves (0..65535) }
+function bits16(op: symbol; a, b: integer): integer;
+var
+   i, p, r, ba, bb, bit: integer;
+begin
+   r := 0;
+   p := 1;
+   for i := 1 to 16 do begin
+      ba := a mod 2;
+      bb := b mod 2;
+      if op = sand then bit := ba * bb
+      else if op = sor then bit := ord(ba + bb > 0)
+      else bit := (ba + bb) mod 2;
+      r := r + bit * p;
+      if i < 16 then p := p * 2;
+      a := a div 2;
+      b := b div 2
+   end;
+   bits16 := r
+end;
+
+{ Turbo's constant a op b for and, or, xor, shl and shr: 32 bits, two's
+  complement, done in halves so that nothing overflows }
+function bitfold(op: symbol; a, b: integer): integer;
+var
+   ah, al, bh, bl, i: integer;
+begin
+   split16(a, ah, al);
+   if op in [sand, sor, sxor] then begin
+      split16(b, bh, bl);
+      ah := bits16(op, ah, bh);
+      al := bits16(op, al, bl)
+   end else if (b < 0) or (b > 31) then begin
+      ah := 0;
+      al := 0
+   end else
+      for i := 1 to b do
+         if op = sshl then begin
+            al := al * 2;
+            ah := (ah * 2 + al div 65536) mod 65536;
+            al := al mod 65536
+         end else begin
+            al := al div 2 + ah mod 2 * 32768;
+            ah := ah div 2
+         end;
+   bitfold := join16(ah, al)
+end;
+
 { x := x op y, folded when both are constants }
 procedure fold(op: symbol; var x: item; var y: item);
 var
@@ -724,11 +968,17 @@ begin
       if b = 0 then error(44);
       r := a div b
    end else if op = smod then begin
-      if b <= 0 then error(44);
+      { ISO: the divisor positive, the result not negative; Turbo:
+        the remainder, the dividend's sign }
+      if (b <= 0) and not turbo or (b = 0) then error(44);
       r := a - (a div b) * b;
-      if r < 0 then r := r + b
-   end else if op = sand then r := ord((a = 1) and (b = 1))
+      if (r < 0) and not turbo then r := r + b
+   end else if (op in [sand, sor, sxor, sshl, sshr]) and
+               (host(x.typ) = tint) then
+      r := bitfold(op, a, b)
+   else if op = sand then r := ord((a = 1) and (b = 1))
    else if op = sor then r := ord((a = 1) or (b = 1))
+   else if op = sxor then r := ord(a <> b)
    else if op = seql then r := ord(a = b)
    else if op = sneq then r := ord(a <> b)
    else if op = slss then r := ord(a < b)
@@ -740,12 +990,27 @@ end;
 
 procedure binary(op: symbol; var x, y: item);
 var
-   rel: boolean;
+   rel, bits: boolean;
    f: typform;
+   w: integer;
 begin
    rel := op in [seql, sneq, slss, sleq, sgtr, sgeq];
    f := typs[x.typ].form;
-   if op = sin then begin
+   if turbo and ((op = splus) or rel) and strish(x) and strish(y) and
+      (istp(x.typ) or istp(y.typ) or isstring(y.typ) or
+       (op = splus)) then begin
+      { Turbo strings: + joins, the relations compare; a char on the
+        left of a relation is compared as it is }
+      tostr(y);
+      if op = splus then begin
+         tostr(x);
+         gstrcat(x, y);
+         x.typ := tpstr(255)
+      end else begin
+         gstrcmp(op, x, y, not istp(x.typ));
+         x.typ := tbool
+      end
+   end else if op = sin then begin
       if typs[y.typ].form <> fset then error(75);
       if not isordinal(x.typ) then error(43);
       if y.typ <> tempty then
@@ -786,19 +1051,36 @@ begin
          error(76)
    end else begin
       if not isscalar(x.typ) or not isscalar(y.typ) then error(76);
-      if op in [splus, sminus, sstar, sdiv, smod] then begin
+      { Turbo: and, or, xor of integers are bitwise }
+      bits := turbo and (op in [sand, sor, sxor]) and
+              (host(x.typ) = tint);
+      if (op in [splus, sminus, sstar, sdiv, smod, sshl, sshr]) or bits
+      then begin
          if (host(x.typ) <> tint) or (host(y.typ) <> tint) then
             error(30)
       end else if op = sslash then
          error(32)
-      else if op in [sand, sor] then begin
+      else if op in [sand, sor, sxor] then begin
          if (host(x.typ) <> tbool) or (host(y.typ) <> tbool) then
             error(31)
       end else if not compatible(x.typ, y.typ) then
          error(29);
+      { Turbo works integers in the type that holds both operands
+        (a shift, the left one's), wrapping }
+      w := tint;
+      if turbo and not rel and (host(x.typ) = tint) then
+         if op in [sshl, sshr] then w := unitype(x)
+         else w := arithtype(x, y);
       if (x.mode = mconst) and (y.mode = mconst) then fold(op, x, y)
-      else gop(op, x, y);
+      else begin
+         { a 16-bit value shifts right as its 16 bits }
+         if (op = sshr) and (w <> tint) then gnorm(x, tword);
+         gop(op, x, y);
+         if w <> tint then gnorm(x, w)
+      end;
       if rel then x.typ := tbool
+      else if turbo and (host(x.typ) = tint) then
+         if x.mode = mconst then x.typ := tint else x.typ := w
       else x.typ := host(x.typ)
    end
 end;
@@ -806,7 +1088,12 @@ end;
 { ready x to be an operator's left operand }
 procedure leftop(op: symbol; var x: item);
 begin
-   if op = sin then gload(x)
+   if turbo and (op in [splus, seql, sneq, slss, sleq, sgtr, sgeq]) and
+      (isstring(x.typ) or (op = splus) and (host(x.typ) = tchar))
+   then
+      { a Turbo string operand made one now, while it is on top }
+      tostr(x)
+   else if op = sin then gload(x)
    else if isscalar(x.typ) and (x.mode <> mconst) then gload(x)
 end;
 
@@ -936,9 +1223,14 @@ end;
 procedure call(s: integer; var x: item);
 var
    save, mark, n, p, t, v, at: integer;
-   a: item;
-   done: boolean;
+   a, rt: item;
+   done, str: boolean;
 begin
+   { Turbo: a string function's result goes to a temporary made before
+     the registers are kept }
+   str := false;
+   if syms[s].cls = cfunc then str := istp(syms[s].typ);
+   if str then gstrresult(rt);
    gspill(save, mark);
    n := 0;
    if sy = slparen then begin
@@ -981,9 +1273,19 @@ begin
             end
          end else if pars[p].isvar then begin
             variable(a);
-            if a.typ <> t then error(29);
+            { Turbo's $V-: any string for a var string parameter }
+            if a.typ <> t then
+               if not (istp(a.typ) and istp(t) and not vstrict) then
+                  error(29);
             if a.pk or a.novar then error(74);
             threaten;
+            gaddr(a)
+         end else if istp(t) then begin
+            { Turbo: a string value parameter, passed by its address
+              and copied by the callee }
+            expression(a);
+            if not strish(a) then error(29);
+            tostr(a);
             gaddr(a)
          end else begin
             expression(a);
@@ -1005,10 +1307,15 @@ begin
       getsym
    end;
    if n <> syms[s].npar then error(35);
+   { a string function's result: the temporary's address, last }
+   if str then gstrarg(rt);
    if syms[s].isformal then
       gcallformal(syms[s].lev, syms[s].adr, save, mark)
    else gcall(s, syms[s].lev + 1, save, mark);
-   if syms[s].cls = cfunc then begin
+   if str then begin
+      x := rt;
+      x.typ := syms[s].typ
+   end else if syms[s].cls = cfunc then begin
       x.typ := syms[s].typ;
       gresult(x)
    end
@@ -1016,10 +1323,94 @@ end;
 
 procedure stdfunc(code: integer; var x: item);
 var
-   f: item;
-   lo, hi: integer;
+   f, n: item;
+   lo, hi, s, w: integer;
+   nm: packed array [1..21] of char;
 begin
-   if code >= 16 then begin           { eof, eoln }
+   if (code = 26) or (code = 23) and (sy <> slparen) then begin
+      { pi; random without a range: a real }
+      if code = 26 then begin
+         realnd := 21;
+         nm := '314159265358979323846';
+         for s := 1 to 21 do realdig[s] := ord(nm[s]) - ord('0');
+         mkconst(x, treal, gcreal(false, -20))
+      end else begin
+         designator(randsym, f);
+         grandom(f, x, true);
+         x.typ := treal
+      end
+   end else if code >= 27 then begin  { Turbo's string functions }
+      expect(slparen, 16);
+      expression(x);
+      if not strish(x) then error(29);
+      if code = 27 then begin         { length }
+         if isstring(x.typ) then begin
+            gfree(x);
+            mkconst(x, tint, typs[x.typ].hi)
+         end else if not istp(x.typ) then begin
+            gfree(x);
+            mkconst(x, tint, 1)
+         end else begin
+            if x.mode = mtemp then begin
+               gaddr(x);
+               x.mode := mind;
+               x.adr := 0
+            end;
+            x.typ := tbyte;
+            x.pk := false;
+            gload(x)
+         end;
+         x.typ := tint16
+      end else begin
+         tostr(x);
+         if code = 28 then begin      { copy(s, i, n) }
+            expect(scomma, 56);
+            expression(f);
+            if host(f.typ) <> tint then error(30);
+            gload(f);
+            expect(scomma, 56);
+            expression(n);
+            if host(n.typ) <> tint then error(30);
+            gload(n);
+            gstrcopy(x, f, n);
+            x.typ := tpstr(255)
+         end else if code = 29 then begin   { pos(sub, s) }
+            expect(scomma, 56);
+            expression(f);
+            if not strish(f) then error(29);
+            tostr(f);
+            gstrpos(x, f);
+            x.typ := tint16
+         end else                     { concat(s, ...) }
+            while sy = scomma do begin
+               getsym;
+               expression(f);
+               if not strish(f) then error(29);
+               tostr(f);
+               gstrcat(x, f);
+               x.typ := tpstr(255)
+            end
+      end;
+      expect(srparen, 17)
+   end else if code = 21 then begin   { sizeof: a type or a variable }
+      expect(slparen, 16);
+      s := 0;
+      if sy = sident then begin
+         s := declared;
+         if syms[s].cls = ctype then begin
+            w := syms[s].typ;
+            getsym
+         end else
+            s := 0
+      end;
+      if s = 0 then begin
+         variable(f);
+         w := f.typ;
+         gfree(f)
+      end;
+      mkconst(x, tint, typs[w].size);
+      expect(srparen, 17)
+   end else if (code = 16) or (code = 17) then begin   { eof, eoln }
       if sy = slparen then begin
          getsym;
          variable(f);
@@ -1036,7 +1427,42 @@ begin
    end else begin
    expect(slparen, 16);
    expression(x);
-   if (code <= 2) and (x.typ = treal) then
+   if code = 23 then begin            { random(n): 0 .. n - 1 }
+      if host(x.typ) <> tint then error(30);
+      gload(x);
+      n := x;
+      designator(randsym, f);
+      grandom(f, n, false);
+      x := n;
+      x.typ := tword
+   end else if code = 22 then begin   { upcase }
+      if host(x.typ) <> tchar then error(29);
+      if x.mode = mconst then begin
+         if (x.val >= gchar('a')) and (x.val <= gchar('z')) then
+            x.val := x.val - gchar('a') + gchar('A')
+      end else
+         gupcase(x);
+      x.typ := tchar
+   end else if (code = 24) or (code = 25) then begin   { frac, int }
+      if (x.typ <> treal) and (host(x.typ) <> tint) then error(29);
+      if x.typ <> treal then begin
+         if x.mode = mconst then x.val := gcrealint(x.val)
+         else gtoreal(x);
+         x.typ := treal
+      end;
+      if code = 24 then grealcall('p7_frac ', x, true)
+      else grealcall('p7_int  ', x, true)
+   end else if code >= 18 then begin  { hi, lo, swap: Turbo's }
+      if host(x.typ) <> tint then error(30);
+      if x.mode = mconst then begin
+         split16(x.val, lo, hi);       { hi: the low half }
+         if code = 18 then x.val := hi div 256
+         else if code = 19 then x.val := hi mod 256
+         else x.val := hi mod 256 * 256 + hi div 256
+      end else
+         gbyteop(code, x);
+      if code = 20 then x.typ := tword else x.typ := tbyte
+   end else if (code <= 2) and (x.typ = treal) then
       grealfn(code, x)
    else if code >= 8 then begin    { trunc .. arctan: of a real }
       if (x.typ <> treal) and (host(x.typ) <> tint) then error(29);
@@ -1056,17 +1482,33 @@ begin
       if code <= 9 then x.typ := tint
    end else if code = 1 then begin { abs }
       if host(x.typ) <> tint then error(30);
-      if x.mode = mconst then x.val := abs(x.val) else gabs(x);
-      x.typ := tint
+      w := tint;
+      if turbo then w := unitype(x);
+      if x.mode = mconst then x.val := abs(x.val)
+      else begin
+         gabs(x);
+         gnorm(x, w)
+      end;
+      x.typ := w
    end else if code = 2 then begin { sqr }
       if host(x.typ) <> tint then error(30);
+      w := tint;
+      if turbo then w := unitype(x);
       if x.mode = mconst then begin
          if x.val <> 0 then
             if abs(x.val) > maxint div abs(x.val) then error(45);
-         x.val := x.val * x.val
-      end else
+         x.val := x.val * x.val;
+         { TP 5.5 squares even a constant in its work type }
+         if w <> tint then begin
+            split16(x.val, hi, lo);
+            if (w = tint16) and (lo >= 32768) then x.val := lo - 65536
+            else x.val := lo
+         end
+      end else begin
          gsqr(x);
-      x.typ := tint
+         gnorm(x, w)
+      end;
+      x.typ := w
    end else if code = 3 then begin { odd }
       if host(x.typ) <> tint then error(30);
       if x.mode = mconst then x.val := ord(odd(x.val)) else godd(x);
@@ -1078,14 +1520,21 @@ begin
    end else if code = 5 then begin { chr }
       if host(x.typ) <> tint then error(30);
       if x.mode = mconst then begin
-         if (x.val < 0) or (x.val > 255) then error(53)
+         if turbo then begin
+            split16(x.val, hi, lo);
+            x.val := lo mod 256           { Turbo: the low byte }
+         end else if (x.val < 0) or (x.val > 255) then error(53)
       end else begin
          gload(x);
-         gcheck(x, 0, 255)
+         gcheck(x, 0, 255);
+         if turbo then gnorm(x, tbyte)
       end;
       x.typ := tchar
    end else if (code = 6) or (code = 7) then begin  { succ, pred }
       if not isordinal(x.typ) then error(43);
+      w := 0;
+      if turbo and (host(x.typ) = tint) and (x.mode <> mconst) then
+         w := owntype(x);
       x.typ := host(x.typ);
       if x.mode = mconst then begin
          if code = 6 then begin
@@ -1106,7 +1555,11 @@ begin
          end else
             bounds(x.typ, lo, hi);
          if code = 6 then gaddconst(x, 1, x.typ = tint, lo, hi)
-         else gaddconst(x, -1, x.typ = tint, lo, hi)
+         else gaddconst(x, -1, x.typ = tint, lo, hi);
+         if w <> 0 then begin
+            gnorm(x, w);
+            x.typ := w
+         end
       end
    end;
    expect(srparen, 17)
@@ -1172,15 +1625,52 @@ begin
    if eltyp = 0 then x.typ := tempty else x.typ := setof(eltyp)
 end;
 
+{ a sign before x: - negates it; either needs a number }
+procedure applysign(neg: boolean; var x: item);
+var
+   w: integer;
+begin
+   if x.typ = treal then begin
+      if neg then
+         if x.mode = mconst then x.val := gcrealneg(x.val)
+         else grealneg(x)
+   end else begin
+      if host(x.typ) <> tint then error(30);
+      if neg then
+         if x.mode = mconst then x.val := -x.val
+         else if turbo then begin
+            { Turbo: a word negated is a longint; the rest, an
+              integer at least }
+            w := unitype(x);
+            if w = tword then w := tint;
+            gneg(x);
+            gnorm(x, w);
+            x.typ := w
+         end else
+            gneg(x)
+   end
+end;
+
 procedure factor(var x: item);
 var
-   s, i: integer;
+   s, i, w: integer;
+   neg: boolean;
 begin
-   if sy = snumber then begin
+   if turbo and ((sy = splus) or (sy = sminus)) then begin
+      { Turbo: a sign may begin a factor, as in a * -b }
+      neg := sy = sminus;
+      getsym;
+      factor(x);
+      applysign(neg, x)
+   end else if sy = snumber then begin
       mkconst(x, tint, ival);
       getsym
    end else if sy = srealnum then begin
       mkconst(x, treal, gcreal(false, realexp));
+      getsym
+   end else if (sy = sstring) and (strlen = 0) then begin
+      gstrempty(x);
+      x.typ := tpstr(0);
       getsym
    end else if sy = sstring then begin
       if strlen = 1 then
@@ -1203,9 +1693,20 @@ begin
    end else if sy = snot then begin
       getsym;
       factor(x);
-      if host(x.typ) <> tbool then error(31);
-      if x.mode = mconst then x.val := 1 - x.val else gnot(x);
-      x.typ := tbool
+      if turbo and (host(x.typ) = tint) then begin
+         { Turbo: not of an integer is bitwise, in its own type }
+         if x.mode = mconst then x.val := -x.val - 1
+         else begin
+            w := owntype(x);
+            gbitnot(x);
+            gnorm(x, w);
+            x.typ := w
+         end
+      end else begin
+         if host(x.typ) <> tbool then error(31);
+         if x.mode = mconst then x.val := 1 - x.val else gnot(x);
+         x.typ := tbool
+      end
    end else if sy = sident then begin
       if withfield(x) then
          selectors(x)
@@ -1213,7 +1714,10 @@ begin
          s := declared;
          getsym;
          if syms[s].cls = cconst then begin
-            if isstring(syms[s].typ) then begin
+            if syms[s].typ = tpstrs[0] then begin
+               gstrempty(x);
+               x.typ := syms[s].typ
+            end else if isstring(syms[s].typ) then begin
                strlen := typs[syms[s].typ].hi;
                for i := 1 to strlen do
                   strbuf[i] := parpool[syms[s].val + i - 1];
@@ -1268,10 +1772,11 @@ var
    y: item;
 begin
    factor(x);
-   while sy in [sstar, sslash, sdiv, smod, sand] do begin
+   while sy in [sstar, sslash, sdiv, smod, sand, sshl, sshr] do begin
       op := sy;
       getsym;
-      if (op = sand) and (x.mode <> mconst) then
+      if (op = sand) and (x.mode <> mconst) and
+         (host(x.typ) = tbool) then
          shortcircuit(op, x, true)
       else begin
          leftop(op, x);
@@ -1281,30 +1786,24 @@ begin
    end
 end;
 
-procedure simpleexpr(var x: item);
+procedure simpleexpr;
 var
    op: symbol;
    y: item;
    signed, neg: boolean;
 begin
-   signed := (sy = splus) or (sy = sminus);
+   { Turbo's sign belongs to the factor (factor): -16 shr 2 is (-16)
+     shr 2 }
+   signed := not turbo and ((sy = splus) or (sy = sminus));
    neg := sy = sminus;
    if signed then getsym;
    term(x);
-   if signed then
-      if x.typ = treal then begin
-         if neg then
-            if x.mode = mconst then x.val := gcrealneg(x.val)
-            else grealneg(x)
-      end else begin
-         if host(x.typ) <> tint then error(30);
-         if neg then
-            if x.mode = mconst then x.val := -x.val else gneg(x)
-      end;
-   while sy in [splus, sminus, sor] do begin
+   if signed then applysign(neg, x);
+   while sy in [splus, sminus, sor, sxor] do begin
       op := sy;
       getsym;
-      if (op = sor) and (x.mode <> mconst) then
+      if (op = sor) and (x.mode <> mconst) and
+         (host(x.typ) = tbool) then
          shortcircuit(op, x, false)
       else begin
          leftop(op, x);
@@ -1361,8 +1860,13 @@ var
    n: item;
 begin
    if isfile(x.typ) then error(54);
-   if not compatible(x.typ, y.typ) then error(29);
-   if isscalar(x.typ) then begin
+   if istp(x.typ) then begin
+      { Turbo: a string, a char or a char array, cut to x's length }
+      if not strish(y) then error(29);
+      tostr(y);
+      gstrasg(x, y, typs[x.typ].hi)
+   end else if not compatible(x.typ, y.typ) then error(29)
+   else if isscalar(x.typ) then begin
       loadas(x.typ, y);
       gstore(x, y)
    end else begin
@@ -1381,7 +1885,16 @@ var
    w, d: item;
    t: integer;
 begin
-   if isstring(x.typ) then begin
+   if istp(x.typ) then begin          { Turbo's string }
+      if sy = scolon then begin
+         getsym;
+         expression(w);
+         if host(w.typ) <> tint then error(30)
+      end else
+         mkconst(w, tint, 0);
+      gload(w);
+      gwrtstr(x, w, f)
+   end else if isstring(x.typ) then begin
       if sy = scolon then begin
          getsym;
          expression(w);
@@ -1396,7 +1909,9 @@ begin
          getsym;
          expression(w);
          if host(w.typ) <> tint then error(30)
-      end else
+      end else if turbo then
+         mkconst(w, tint, 17)
+      else
          mkconst(w, tint, 22);
       gload(w);
       if sy = scolon then begin
@@ -1415,7 +1930,9 @@ begin
          getsym;
          expression(w);
          if host(w.typ) <> tint then error(30)
-      end else if t = tint then
+      end else if turbo and (t <> tchar) then
+         mkconst(w, tint, 0)      { Turbo: as wide as it needs }
+      else if t = tint then
          mkconst(w, tint, 11)
       else if t = tbool then
          mkconst(w, tint, 5)
@@ -1439,7 +1956,7 @@ end;
 function elsize(t: integer): integer;
 begin
    if typs[t].pk then elsize := 1
-   else elsize := galign(typs[typs[t].base].size)
+   else elsize := room(typs[typs[t].base].size)
 end;
 
 { the arrays of pack or unpack agree: x unpacked, y packed; returns the
@@ -1478,7 +1995,7 @@ var
 begin
    t := x.typ;
    gindex(x, i, typs[t].lo, typs[t].hi - n + 1,
-          galign(typs[typs[t].base].size), false);
+          room(typs[typs[t].base].size), false);
    x.typ := t
 end;
 
@@ -1544,6 +2061,8 @@ begin
       while more do begin
          if text and (code <= 2) then
             writeone(x, f)
+         else if text and istp(x.typ) then
+            gfilestr(f, x, typs[x.typ].hi)
          else if text then begin
             t := host(x.typ);
             if t = tint then begin
@@ -1609,7 +2128,111 @@ begin
       if not istext(f.typ) then error(83);
       gfilecall('p7_page ', f);
       gfree(f)
-   end else if code >= 12 then begin   { pack, unpack }
+   end else if (code = 14) or (code = 15) then begin   { inc, dec }
+      expect(slparen, 16);
+      variable(x);
+      if not isordinal(x.typ) then error(43);
+      if x.novar then error(74);
+      { its address first, so the amount's registers come after }
+      gaddr(x);
+      x.mode := mind;
+      x.adr := 0;
+      if sy = scomma then begin
+         getsym;
+         expression(y);
+         if host(y.typ) <> tint then error(30);
+         if y.mode <> mconst then gload(y)
+      end else
+         mkconst(y, tint, 1);
+      gincr(x, y, code = 14);
+      expect(srparen, 17)
+   end else if (code = 19) or (code = 20) then begin  { insert, delete }
+      expect(slparen, 16);
+      if code = 19 then begin
+         expression(x);
+         if not strish(x) then error(29);
+         tostr(x);
+         expect(scomma, 56)
+      end;
+      variable(f);
+      if not istp(f.typ) then error(29);
+      expect(scomma, 56);
+      expression(y);
+      if host(y.typ) <> tint then error(30);
+      gload(y);
+      if code = 19 then gstrins(x, f, y, typs[f.typ].hi)
+      else begin
+         expect(scomma, 56);
+         expression(b);
+         if host(b.typ) <> tint then error(30);
+         gload(b);
+         gstrdel(f, y, b)
+      end;
+      expect(srparen, 17)
+   end else if code = 21 then begin    { str(x: w: d, s) }
+      expect(slparen, 16);
+      expression(x);
+      text := x.typ = treal;
+      if not text and (host(x.typ) <> tint) then error(29);
+      gload(x);
+      if sy = scolon then begin
+         getsym;
+         expression(y);
+         if host(y.typ) <> tint then error(30)
+      end else if text then
+         mkconst(y, tint, 17)
+      else
+         mkconst(y, tint, 0);
+      gload(y);
+      if text then begin
+         if sy = scolon then begin
+            getsym;
+            expression(b);
+            if host(b.typ) <> tint then error(30)
+         end else
+            mkconst(b, tint, -maxint);
+         gload(b)
+      end;
+      expect(scomma, 56);
+      variable(f);
+      if not istp(f.typ) then error(29);
+      gstrstr(x, y, b, f, typs[f.typ].hi, text);
+      expect(srparen, 17)
+   end else if code = 22 then begin    { val(s, v, code) }
+      expect(slparen, 16);
+      expression(x);
+      if not strish(x) then error(29);
+      tostr(x);
+      expect(scomma, 56);
+      variable(y);
+      text := y.typ = treal;
+      if not text and (host(y.typ) <> tint) then error(29);
+      gaddr(y);
+      y.mode := mind;
+      y.adr := 0;
+      expect(scomma, 56);
+      variable(b);
+      if host(b.typ) <> tint then error(29);
+      gaddr(b);
+      b.mode := mind;
+      b.adr := 0;
+      gval(x, y, b, text);
+      expect(srparen, 17)
+   end else if code = 16 then begin    { halt [(code)] }
+      if sy = slparen then begin
+         getsym;
+         expression(x);
+         if host(x.typ) <> tint then error(30);
+         expect(srparen, 17)
+      end else
+         mkconst(x, tint, 0);
+      ghalt(x)
+   end else if code = 17 then          { exit: to the epilogue }
+      gjump(exitlab[level])
+   else if code = 18 then begin        { randomize }
+      designator(randsym, x);
+      grandomize(x)
+   end else if (code = 12) or (code = 13) then begin   { pack, unpack }
       expect(slparen, 16);
       if code = 12 then begin
          variable(x);                  { pack(a, i, z) }
@@ -1773,6 +2396,11 @@ begin
             x.typ := syms[s].typ;
             x.r := 0;
             x.pk := false;
+            if istp(x.typ) then begin
+               { a Turbo string result: through the hidden word }
+               x.adr := gparadr(syms[s].nw - 1, syms[s].nw);
+               gderef(x)
+            end;
             expect(sbecomes, 15);
             expression(y);
             assign(x, y)
@@ -1877,7 +2505,9 @@ begin
       lend := gnewlabel;
       first := casetop + 1;
       repeat
-         other := extend and isdirective('otherwise');
+         { Pascal/VS's otherwise, Turbo's else }
+         other := extend and isdirective('otherwise') or
+                  turbo and (sy = selse);
          if not other then begin
             lhit := gnewlabel;
             lnext := gnewlabel;
@@ -1906,7 +2536,8 @@ begin
                more := sy <> send
             end else
                { Pascal/VS: no ";" needed before otherwise }
-               more := extend and isdirective('otherwise')
+               more := extend and isdirective('otherwise') or
+                       turbo and (sy = selse)
          end
       until other or not more;
       if other then begin
@@ -1919,8 +2550,8 @@ begin
             statement
          end;
          closeseq
-      end else
-         gcaseerror;
+      end else if not turbo then
+         gcaseerror;              { Turbo: no match does nothing }
       glabel(lend);
       expect(send, 23);
       freereg(x.r);
@@ -1950,6 +2581,7 @@ begin
          else pendseq[pendtop] := 0
       end;
       if labs[i].lev = level then gjump(labs[i].alab)
+      else if turbo then error(111)
       else gnonlocal(labs[i].alab, labs[i].lev, framelow[labs[i].lev],
                      framedyn[labs[i].lev]);
       getsym
@@ -2006,6 +2638,100 @@ begin
    expect(ssemicolon, 12)
 end;
 
+{ A typed constant's value of type t, as data at the generator's
+  current place: Turbo's (1, 2, 3) for an array, (f: v; g: w) for a
+  record, [ ... ] for a set, nil, a string for an array of char }
+procedure tcvalue(t: integer);
+var
+   i, n, v, vt, f, pos, lo2, hi2: integer;
+   bits: setbits;
+   more: boolean;
+begin
+   if istp(t) then begin
+      { Turbo's string: its length, its characters, then zeros }
+      if sy <> sstring then error(28);
+      if strlen > typs[t].hi then error(53);
+      gdatum(1, strlen);
+      for i := 1 to strlen do gdatum(1, gchar(strbuf[i]));
+      gdataspace(typs[t].hi - strlen);
+      getsym
+   end else if typs[t].form = farray then begin
+      n := typs[t].hi - typs[t].lo + 1;
+      if (sy = sstring) and (host(typs[t].base) = tchar) then begin
+         if strlen <> n then error(53);
+         for i := 1 to n do gdatum(1, gchar(strbuf[i]));
+         getsym
+      end else begin
+         expect(slparen, 16);
+         for i := 1 to n do begin
+            tcvalue(typs[t].base);
+            if i < n then expect(scomma, 56)
+         end;
+         expect(srparen, 17)
+      end
+   end else if typs[t].form = frecord then begin
+      expect(slparen, 16);
+      pos := 0;
+      more := sy = sident;
+      while more do begin
+         f := findfield(t);
+         if f = 0 then error(34);
+         if flds[f].off < pos then error(34);
+         getsym;
+         expect(scolon, 14);
+         gdataspace(flds[f].off - pos);
+         tcvalue(flds[f].typ);
+         pos := flds[f].off + typs[flds[f].typ].size;
+         more := sy = ssemicolon;
+         if more then begin
+            getsym;
+            more := sy = sident
+         end
+      end;
+      expect(srparen, 17);
+      gdataspace(typs[t].size - pos)
+   end else if typs[t].form = fset then begin
+      expect(slbrack, 16);
+      for i := 0 to setmax do bits[i] := false;
+      if sy <> srbrack then
+         repeat
+            constant(vt, lo2);
+            hi2 := lo2;
+            if sy = sdotdot then begin
+               getsym;
+               constant(vt, hi2)
+            end;
+            if not compatible(vt, typs[t].base) then error(29);
+            if (lo2 < 0) or (hi2 > setmax) then error(63);
+            for i := lo2 to hi2 do bits[i] := true;
+            more := sy = scomma;
+            if more then getsym
+         until not more;
+      expect(srbrack, 16);
+      for i := 0 to setsize - 1 do begin
+         v := 0;
+         for n := 7 downto 0 do
+            v := v * 2 + ord(bits[i * 8 + n]);
+         gdatum(1, v)
+      end
+   end else if typs[t].form = fpointer then begin
+      expect(snil, 28);
+      gdatum(scalarsize, 0)
+   end else begin
+      constant(vt, v);
+      if t = treal then begin
+         if host(vt) = tint then v := gcrealint(v)
+         else if vt <> treal then error(29);
+         gdatareal(v)
+      end else begin
+         if not compatible(vt, t) then error(29);
+         if typs[t].form = fsubr then
+            if (v < typs[t].lo) or (v > typs[t].hi) then error(53);
+         gdatum(typs[t].size, v)
+      end
+   end
+end;
+
 procedure constpart;
 var
    s, t, v: integer;
@@ -2015,10 +2741,24 @@ begin
       needident;
       s := enter(cconst);
       getsym;
-      expect(seql, 18);
-      constant(t, v);
-      syms[s].typ := t;
-      syms[s].val := v;
+      if turbo and (sy = scolon) then begin
+         { Turbo's typed constant: a static variable, given its
+           value; one in a routine keeps it from call to call }
+         getsym;
+         t := typeden;
+         expect(seql, 18);
+         syms[s].cls := cvar;
+         syms[s].typ := t;
+         syms[s].lev := 0;
+         syms[s].adr := gdatabegin;
+         tcvalue(t);
+         gdataend
+      end else begin
+         expect(seql, 18);
+         constexpr(true, t, v);
+         syms[s].typ := t;
+         syms[s].val := v
+      end;
       expect(ssemicolon, 12)
    until sy <> sident
 end;
@@ -2235,6 +2975,15 @@ begin
       until done;
       expect(srparen, 17)
    end;
+   { the result's type first: a Turbo string function has a hidden
+     last word, the address its result goes to }
+   if isfunc then begin
+      expect(scolon, 14);
+      t := typeden;
+      if turbo and istp(t) then nw := nw + 1
+      else if not isscalar(t) then error(79);
+      syms[s].typ := t
+   end;
    { the list goes into pars in one piece, after any procedural
      parameter's own; the words' addresses, now that their number is
      known }
@@ -2256,13 +3005,7 @@ begin
             c := typs[c].base
          end;
          enterbounds(plist[i].typ)
-      end;
-   if isfunc then begin
-      expect(scolon, 14);
-      t := typeden;
-      if not isscalar(t) then error(79);
-      syms[s].typ := t
-   end
+      end
 end;
 
 { Routine s, outermost, is known by its name outside this compilation:
@@ -2357,6 +3100,15 @@ procedure declarations(var nextadr: integer; dyn: integer);
 var
    i: integer;
 begin
+   if turbo then
+      { Turbo: the parts in any order, each as often as wanted }
+      while sy in [slabel, sconst, stype, svar, sprocedure,
+                   sfunction] do
+         if sy = slabel then labelpart
+         else if sy = sconst then constpart
+         else if sy = stype then typepart
+         else if sy = svar then varpart(nextadr)
+         else procdecl(sy = sfunction);
    if sy = slabel then labelpart;
    if sy = sconst then constpart;
    if sy = stype then typepart;
@@ -2411,7 +3163,12 @@ begin
          k := scopesym[scopetop] + i;
          t := syms[k].typ;
          if syms[k].cls = cvar then
-            if not syms[k].isvarpar and not isscalar(t) then
+            if not syms[k].isvarpar and istp(t) then
+               { a string: as long as it is, not as long as it may
+                 be }
+               gstrcopyin(pars[syms[fsym].par + i].slot,
+                          syms[k].adr, typs[t].hi)
+            else if not syms[k].isvarpar and not isscalar(t) then
                gcopyin(pars[syms[fsym].par + i].slot, syms[k].adr,
                        typs[t].size)
       end;
@@ -2431,6 +3188,7 @@ begin
             if isfile(syms[i].typ) then
                glocalfile('p7_finit', syms[i].adr)
    end;
+   if turbo then exitlab[level] := gnewlabel;
    expect(sbegin, 25);
    openseq;
    blockseq[level] := curseq;
@@ -2441,6 +3199,8 @@ begin
    end;
    closeseq;
    expect(send, 23);
+   { Turbo's exit comes here, its stack as at a statement }
+   if turbo then glabelstmt(exitlab[level]);
    for i := scopelab[scopetop] to labtop do
       if not labs[i].defined then error(40);
    if fsym <> 0 then
@@ -2455,7 +3215,8 @@ begin
    else gprocexit(syms[fsym].cls = cfunc, syms[fsym].typ = treal)
 end;
 
-procedure programme;
+{ ISO 7185's program heading: its parameters are the program's files }
+procedure isoheading;
 var
    s, i, k: integer;
    done, seenin, seenout, same: boolean;
@@ -2497,7 +3258,37 @@ begin
       until done;
       expect(srparen, 17)
    end;
-   expect(ssemicolon, 12);
+   expect(ssemicolon, 12)
+end;
+
+{ Turbo Pascal's program heading, which may be left out; its
+  parameters, if any, are passed over (input and output are always
+  there) }
+procedure turboheading;
+var
+   done: boolean;
+begin
+   if sy = sprogram then begin
+      getsym;
+      needident;
+      getsym;
+      if sy = slparen then begin
+         getsym;
+         repeat
+            needident;
+            getsym;
+            done := sy <> scomma;
+            if not done then getsym
+         until done;
+         expect(srparen, 17)
+      end;
+      expect(ssemicolon, 12)
+   end
+end;
+
+procedure programme;
+begin
+   if turbo then turboheading else isoheading;
    openscope;
    block(0);
    if sy <> speriod then error(13)
@@ -2630,12 +3421,122 @@ begin
    syms[s].val := 13
 end;
 
+{ the symbol of required identifier k }
+function stdsym(k: kwname): integer;
+var
+   i: integer;
+begin
+   idlen := 0;
+   for i := 1 to 9 do
+      if k[i] <> ' ' then begin
+         idlen := idlen + 1;
+         idbuf[idlen] := k[i]
+      end;
+   stdsym := lookup
+end;
+
+{ an integer type of Turbo's: lo..hi in size bytes }
+function inttype(lo, hi, size: integer): integer;
+var
+   t: integer;
+begin
+   t := newtype(fsubr, size);
+   typs[t].base := tint;
+   typs[t].lo := lo;
+   typs[t].hi := hi;
+   inttype := t
+end;
+
+{ Turbo Pascal's required identifiers, once its mode is known: integer
+  is 16 bits and longint 32, char and boolean a byte }
+procedure turbouniverse;
+var
+   s, i: integer;
+   nm: packed array [1..10] of char;
+begin
+   { -maxint - 1, worked at run time: an ISO constant cannot be it }
+   typs[tint].lo := -maxint;
+   typs[tint].lo := typs[tint].lo - 1;
+   typs[tbool].size := 1;
+   typs[tchar].size := 1;
+   tshort := inttype(-128, 127, 1);
+   tbyte := inttype(0, 255, 1);
+   tint16 := inttype(-32768, 32767, 2);
+   tword := inttype(0, 65535, 2);
+   syms[stdsym('integer  ')].typ := tint16;
+   syms[stdsym('maxint   ')].val := 32767;
+   s := stdid('shortint ', ctype);
+   syms[s].typ := tshort;
+   s := stdid('byte     ', ctype);
+   syms[s].typ := tbyte;
+   s := stdid('word     ', ctype);
+   syms[s].typ := tword;
+   s := stdid('longint  ', ctype);
+   syms[s].typ := tint;
+   nm := 'maxlongint';
+   idlen := 10;
+   for i := 1 to 10 do idbuf[i] := nm[i];
+   s := enter(cconst);
+   syms[s].typ := tint;
+   syms[s].val := maxint;
+   s := stdid('inc      ', cstdproc);
+   syms[s].val := 14;
+   s := stdid('dec      ', cstdproc);
+   syms[s].val := 15;
+   s := stdid('hi       ', cstdfunc);
+   syms[s].val := 18;
+   s := stdid('lo       ', cstdfunc);
+   syms[s].val := 19;
+   s := stdid('swap     ', cstdfunc);
+   syms[s].val := 20;
+   s := stdid('sizeof   ', cstdfunc);
+   syms[s].val := 21;
+   s := stdid('halt     ', cstdproc);
+   syms[s].val := 16;
+   s := stdid('exit     ', cstdproc);
+   syms[s].val := 17;
+   s := stdid('randomize', cstdproc);
+   syms[s].val := 18;
+   s := stdid('upcase   ', cstdfunc);
+   syms[s].val := 22;
+   s := stdid('random   ', cstdfunc);
+   syms[s].val := 23;
+   s := stdid('frac     ', cstdfunc);
+   syms[s].val := 24;
+   s := stdid('int      ', cstdfunc);
+   syms[s].val := 25;
+   s := stdid('pi       ', cstdfunc);
+   syms[s].val := 26;
+   s := stdid('length   ', cstdfunc);
+   syms[s].val := 27;
+   s := stdid('copy     ', cstdfunc);
+   syms[s].val := 28;
+   s := stdid('pos      ', cstdfunc);
+   syms[s].val := 29;
+   s := stdid('concat   ', cstdfunc);
+   syms[s].val := 30;
+   s := stdid('insert   ', cstdproc);
+   syms[s].val := 19;
+   s := stdid('delete   ', cstdproc);
+   syms[s].val := 20;
+   s := stdid('str      ', cstdproc);
+   syms[s].val := 21;
+   s := stdid('val      ', cstdproc);
+   syms[s].val := 22;
+   for i := 0 to 255 do tpstrs[i] := 0;
+   randsym := stdid('randseed ', cvar);
+   syms[randsym].typ := tint;
+   syms[randsym].adr := gglobal(scalarsize)
+end;
+
 begin { compiler }
    initscanner;
    ginit;
    inituniverse;
    nextch;
    getsym;
+   begun := true;
+   if turbo then turbouniverse;
    if extend and isdirective('segment  ') then unitpart
    else programme;
 99:

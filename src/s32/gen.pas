@@ -306,12 +306,29 @@ begin
    for k := 0 to n - 1 do write(obj, pool[syms[s].name + k])
 end;
 
-{ the load and store for x: a byte for an element of a packed array }
+{ the load and store for x: a byte for an element of a packed array;
+  otherwise as wide as its type (Turbo's are 1, 2 or 4 bytes), signed
+  if its values can be negative }
 procedure ldst(var x: item; var ld, st: opname);
+var
+   n: integer;
+   neg: boolean;
 begin
+   n := scalarsize;
+   neg := false;
+   if x.typ > 0 then begin
+      n := typs[x.typ].size;
+      neg := typs[x.typ].lo < 0
+   end;
    if x.pk then begin
       ld := 'ldbu    ';
       st := 'stb     '
+   end else if n = 1 then begin
+      if neg then ld := 'ldb     ' else ld := 'ldbu    ';
+      st := 'stb     '
+   end else if n = 2 then begin
+      if neg then ld := 'ldh     ' else ld := 'ldhu    ';
+      st := 'sth     '
    end else begin
       ld := 'ldw     ';
       st := 'stw     '
@@ -618,27 +635,29 @@ var
    lab, lab2: integer;
    wide: boolean;
 begin
-   { hi - lo + 1 overflows when the range is wider than maxint }
-   wide := false;
-   if lo <= 0 then
-      if hi >= maxint + lo then wide := true;
-   lab := gnewlabel;
-   if wide then begin
-      lab2 := gnewlabel;
-      loadimm(1, lo);
-      emitb('blt     ', x.r, 1, lab2);
-      loadimm(1, hi);
-      emitb('bge     ', 1, x.r, lab);
-      glabel(lab2);
-      grterror(5)
-   end else begin
-      if lo <> 0 then addimm(2, x.r, -lo)
-      else emitr('add     ', 2, x.r, 0);
-      loadimm(1, hi - lo + 1);
-      emitb('bltu    ', 2, 1, lab);
-      grterror(5)
-   end;
-   glabel(lab)
+   if rangecheck then begin
+      { hi - lo + 1 overflows when the range is wider than maxint }
+      wide := false;
+      if lo <= 0 then
+         if hi >= maxint + lo then wide := true;
+      lab := gnewlabel;
+      if wide then begin
+         lab2 := gnewlabel;
+         loadimm(1, lo);
+         emitb('blt     ', x.r, 1, lab2);
+         loadimm(1, hi);
+         emitb('bge     ', 1, x.r, lab);
+         glabel(lab2);
+         grterror(5)
+      end else begin
+         if lo <> 0 then addimm(2, x.r, -lo)
+         else emitr('add     ', 2, x.r, 0);
+         loadimm(1, hi - lo + 1);
+         emitb('bltu    ', 2, 1, lab);
+         grterror(5)
+      end;
+      glabel(lab)
+   end
 end;
 
 { a run-time error (integer overflow) when r2 is negative }
@@ -658,7 +677,9 @@ procedure garith(o: opname; d, a, b: integer);
 var
    lab: integer;
 begin
-   if o = 'mul     ' then begin
+   if turbo then
+      emitr(o, d, a, b)          { Turbo: no overflow checks }
+   else if o = 'mul     ' then begin
       emitr('mulh    ', 2, a, b);
       emitr('mul     ', d, a, b);
       emiti('srai    ', 1, d, 31);
@@ -687,12 +708,15 @@ end;
 { rd := ra + c, an error if it does not fit }
 procedure gaddi(d, a, c: integer);
 begin
+   if turbo then addimm(d, a, c)  { Turbo: no overflow checks }
+   else begin
    addimm(1, a, c);
    if c > 0 then emitr('slt     ', 2, 1, a)
    else emitr('slt     ', 2, a, 1);
    emitr('add     ', d, 1, 0);
    emitr('sub     ', 2, 0, 2);
    govfneg
+   end
 end;
 
 { x := x op y, both integers or both booleans.  When x is in a register
@@ -721,6 +745,13 @@ begin
          grterror(3);
          glabel(lab);
          emitr('div     ', x.r, x.r, y.r)
+      end else if (op = smod) and turbo then begin
+         { Turbo: the remainder, the dividend's sign }
+         lab := gnewlabel;
+         emitb('bne     ', y.r, 0, lab);
+         grterror(3);
+         glabel(lab);
+         emitr('rem     ', x.r, x.r, y.r)
       end else if op = smod then begin
          lab := gnewlabel;
          emitb('blt     ', 0, y.r, lab);
@@ -737,6 +768,9 @@ begin
          else if op = sstar then o := 'mul     '
          else if op = sand then o := 'and     '
          else if op = sor then o := 'or      '
+         else if op = sxor then o := 'xor     '
+         else if op = sshl then o := 'sll     '
+         else if op = sshr then o := 'srl     '
          else if op = seql then o := 'seq     '
          else if op = sneq then o := 'sne     '
          else if op = slss then o := 'slt     '
@@ -756,6 +790,181 @@ begin
          freereg(y.r)
    end;
    x.mode := mreg
+end;
+
+{ ------------------------------------------ Turbo's typed constants }
+
+{ a typed constant's data begins: its label }
+function gdatabegin: integer;
+var
+   n: integer;
+begin
+   n := gnewlabel;
+   writeln(obj, '        .data');
+   writeln(obj, '        .p2align 2');
+   wglob(n);
+   writeln(obj, ':');
+   gdatabegin := n
+end;
+
+{ size bytes (1, 2 or 4) of value v, the lowest first }
+procedure gdatum(size, v: integer);
+var
+   h, l, i: integer;
+begin
+   split16(v, h, l);
+   write(obj, '        .byte ', l mod 256:1);
+   if size >= 2 then write(obj, ', ', l div 256:1);
+   if size = 4 then write(obj, ', ', h mod 256:1, ', ', h div 256:1);
+   for i := 5 to size do write(obj, ', 0');
+   writeln(obj)
+end;
+
+{ n bytes of zero }
+procedure gdataspace(n: integer);
+begin
+   if n > 0 then writeln(obj, '        .space ', n:1)
+end;
+
+{ real constant i, as data }
+procedure gdatareal(i: integer);
+begin
+   with reals[i] do
+      writeln(obj, '        .byte ',
+              c0 mod 256:1, ', ', c0 div 256:1, ', ',
+              c1 mod 256:1, ', ', c1 div 256:1, ', ',
+              c2 mod 256:1, ', ', c2 div 256:1, ', ',
+              c3 mod 256:1, ', ', c3 div 256:1)
+end;
+
+procedure gdataend;
+begin
+   writeln(obj, '        .text')
+end;
+
+{ ------------------------------------------- Turbo's other routines }
+
+{ halt(x): the files closed, the program ended with x as its status }
+procedure ghalt(var x: item);
+begin
+   gload(x);
+   emitr('add     ', 3, x.r, 0);
+   freereg(x.r);
+   gcallrt('p7_halt ')
+end;
+
+{ randomize: seed (the RandSeed variable) from the clock }
+procedure grandomize(var seed: item);
+begin
+   gaddrto(3, seed);
+   gcallrt('p7_randz')
+end;
+
+{ random(n) (real false: n in a register, the result there too) or
+  random (real: x becomes the real), seed the RandSeed variable;
+  TP 5.5's generator }
+procedure grandom(var seed, x: item; real: boolean);
+begin
+   gaddrto(3, seed);
+   if real then begin
+      gcallrt('p7_randr');
+      x.r := getpair;
+      emitr('add     ', x.r, 1, 0);
+      emitr('add     ', x.r + 1, 2, 0)
+   end else begin
+      emitr('add     ', 4, x.r, 0);
+      gcallrt('p7_rand ');
+      emitr('add     ', x.r, 1, 0)
+   end;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ upcase(x), x a char: a to z made capitals (ASCII) }
+procedure gupcase(var x: item);
+begin
+   gload(x);
+   emiti('addi    ', 1, x.r, -97);
+   emiti('sltiu   ', 1, 1, 26);
+   emiti('slli    ', 1, 1, 5);
+   emitr('sub     ', x.r, x.r, 1)
+end;
+
+{ x reduced to type t's width: Turbo's integer, word, byte and shortint
+  live in registers as their own values, so a result worked in 32 bits
+  is cut and extended again }
+procedure gnorm(var x: item; t: integer);
+var
+   n: integer;
+   neg: boolean;
+begin
+   n := typs[t].size;
+   neg := typs[t].lo < 0;
+   if x.mode = mconst then begin
+      { only a load can follow; the front end folds its constants }
+      gload(x)
+   end else
+      gload(x);
+   if n = 1 then begin
+      if neg then begin
+         emiti('slli    ', x.r, x.r, 24);
+         emiti('srai    ', x.r, x.r, 24)
+      end else
+         emiti('andi    ', x.r, x.r, 255)
+   end else if n = 2 then begin
+      emiti('slli    ', x.r, x.r, 16);
+      if neg then emiti('srai    ', x.r, x.r, 16)
+      else emiti('srli    ', x.r, x.r, 16)
+   end
+end;
+
+{ x := not x, bit by bit (Turbo) }
+procedure gbitnot(var x: item);
+begin
+   gload(x);
+   emitr('sub     ', x.r, 0, x.r);
+   emiti('addi    ', x.r, x.r, -1)
+end;
+
+{ Turbo's hi (code 18), lo (19) and swap (20) of x }
+procedure gbyteop(code: integer; var x: item);
+begin
+   gload(x);
+   if code = 18 then begin
+      emiti('srli    ', x.r, x.r, 8);
+      emiti('andi    ', x.r, x.r, 255)
+   end else if code = 19 then
+      emiti('andi    ', x.r, x.r, 255)
+   else begin
+      emiti('andi    ', 1, x.r, 255);
+      emiti('slli    ', 1, 1, 8);
+      emiti('srli    ', 2, x.r, 8);
+      emiti('andi    ', 2, 2, 255);
+      emitr('or      ', x.r, 1, 2)
+   end
+end;
+
+{ inc(x, n) (up) or dec(x, n): x is the variable's address in x.r
+  (mode mind, adr 0), n a constant or a register above it; the store
+  wraps the result to x's width }
+procedure gincr(var x, n: item; up: boolean);
+var
+   t: integer;
+   ld, st: opname;
+begin
+   ldst(x, ld, st);
+   t := getreg;
+   memop(true, ld, t, x.r, 0);
+   if n.mode = mconst then begin
+      if up then addimm(t, t, n.val) else addimm(t, t, -n.val)
+   end else begin
+      if up then emitr('add     ', t, t, n.r)
+      else emitr('sub     ', t, t, n.r)
+   end;
+   memop(false, st, t, x.r, 0);
+   freereg(t);
+   if n.mode <> mconst then freereg(n.r);
+   freereg(x.r)
 end;
 
 procedure gneg(var x: item);
@@ -956,15 +1165,270 @@ begin
 end;
 
 { a set temporary, uninitialised }
-procedure gtemp(var x: item);
+{ a temporary of n bytes on the stack, released with the statement }
+procedure gtempn(var x: item; n: integer);
 begin
-   addimm(29, 29, -32);
-   depth := depth + 32;
+   n := (n + 3) div 4 * 4;
+   addimm(29, 29, -n);
+   depth := depth + n;
    x.mode := mtemp;
    x.adr := depth;
    x.r := 0;
    x.pk := false
 end;
+
+procedure gtemp(var x: item);
+begin
+   gtempn(x, 32)
+end;
+
+{ ------------------------------------------------- Turbo's strings }
+
+{ A Turbo string is a length byte and up to 255 characters.  A string
+  value that is not a variable's is made in a 256-byte temporary (t,
+  typed by the front end); the operations are run-time routines. }
+
+{ t := a string of the one character in register x.r }
+procedure gstrchar(var x, t: item);
+begin
+   gtempn(t, 256);
+   gaddrto(1, t);
+   emiti('addi    ', 2, 0, 1);
+   emitst('stb     ', 1, 0, 2);
+   emitst('stb     ', 1, 1, x.r);
+   freereg(x.r)
+end;
+
+{ t := the n characters at x (a packed array of char) as a string }
+procedure gstrarr(var x, t: item; n: integer);
+begin
+   gtempn(t, 256);
+   gaddrto(3, t);
+   gaddrto(4, x);
+   loadimm(5, n);
+   gcallrt('p7_sarr ');
+   gfree(x)
+end;
+
+{ t := the empty string, as data }
+procedure gstrempty(var t: item);
+var
+   n: integer;
+begin
+   n := gdatabegin;
+   gdatum(1, 0);
+   gdataend;
+   t.mode := mglob;
+   t.adr := n;
+   t.r := 0;
+   t.pk := false
+end;
+
+{ x := x + y: into x if it is a temporary, else into a new one }
+procedure gstrcat(var x, y: item);
+var
+   d: item;
+begin
+   if x.mode = mtemp then d := x else gtempn(d, 256);
+   gaddrto(3, d);
+   gaddrto(4, x);
+   gaddrto(5, y);
+   gcallrt('p7_scat ');
+   gfree(y);
+   gfree(x);
+   x := d
+end;
+
+{ x := (x op y), two strings, or (charx true) the char in x.r and the
+  string y }
+procedure gstrcmp(op: symbol; var x, y: item; charx: boolean);
+var
+   z: item;
+begin
+   { a char constant was never loaded }
+   if not charx then gaddrto(3, x)
+   else if x.mode = mconst then loadimm(3, x.val)
+   else emitr('add     ', 3, x.r, 0);
+   gaddrto(4, y);
+   if charx then gcallrt('p7_ccmp ') else gcallrt('p7_tcmp ');
+   gfree(y);
+   if not charx then gfree(x)
+   else if x.mode <> mconst then freereg(x.r);
+   x.r := getreg;
+   emitr('add     ', x.r, 1, 0);
+   x.mode := mreg;
+   x.pk := false;
+   z.mode := mconst;
+   z.typ := x.typ;
+   z.val := 0;
+   z.lev := 0;
+   z.adr := 0;
+   z.r := 0;
+   z.pk := false;
+   gop(op, x, z)
+end;
+
+{ x := y, strings, x holding at most n characters }
+procedure gstrasg(var x, y: item; n: integer);
+begin
+   gaddrto(3, x);
+   loadimm(4, n);
+   gaddrto(5, y);
+   gcallrt('p7_sasg ');
+   gfree(y);
+   gfree(x)
+end;
+
+{ a string parameter's value, copied into its frame place local from
+  the address in its parameter word slot }
+procedure gstrcopyin(slot, local, n: integer);
+begin
+   addimm(3, 30, local);
+   loadimm(4, n);
+   memop(true, 'ldw     ', 5, 30, slot);
+   gcallrt('p7_sasg ')
+end;
+
+{ write(f, x: w), x a string, w loaded }
+procedure gwrtstr(var x, w, f: item);
+begin
+   gaddrto(3, x);
+   emitr('add     ', 4, w.r, 0);
+   gaddrto(5, f);
+   gcallrt('p7_wrt  ');
+   freereg(w.r);
+   gfree(x)
+end;
+
+{ read(f, x), x a string variable of at most n characters }
+procedure gfilestr(var f, x: item; n: integer);
+begin
+   gaddrto(3, f);
+   gaddrto(4, x);
+   loadimm(5, n);
+   gcallrt('p7_rdt  ');
+   gfree(x)
+end;
+
+{ x := copy(x, i, n), i and n loaded above x }
+procedure gstrcopy(var x, i, n: item);
+var
+   d: item;
+begin
+   gtempn(d, 256);
+   gaddrto(3, d);
+   gaddrto(4, x);
+   emitr('add     ', 5, i.r, 0);
+   emitr('add     ', 6, n.r, 0);
+   gcallrt('p7_copy ');
+   freereg(n.r);
+   freereg(i.r);
+   gfree(x);
+   x := d
+end;
+
+{ x := pos(x, y), strings }
+procedure gstrpos(var x, y: item);
+begin
+   gaddrto(3, x);
+   gaddrto(4, y);
+   gcallrt('p7_pos  ');
+   gfree(y);
+   gfree(x);
+   x.r := getreg;
+   emitr('add     ', x.r, 1, 0);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ insert(x, s, i): s a variable of at most n characters, i loaded }
+procedure gstrins(var x, s, i: item; n: integer);
+begin
+   gaddrto(3, x);
+   gaddrto(4, s);
+   loadimm(5, n);
+   emitr('add     ', 6, i.r, 0);
+   gcallrt('p7_ins  ');
+   freereg(i.r);
+   gfree(s);
+   gfree(x)
+end;
+
+{ delete(s, i, n), i and n loaded }
+procedure gstrdel(var s, i, n: item);
+begin
+   gaddrto(3, s);
+   emitr('add     ', 4, i.r, 0);
+   emitr('add     ', 5, n.r, 0);
+   gcallrt('p7_del  ');
+   freereg(n.r);
+   freereg(i.r);
+   gfree(s)
+end;
+
+{ str(x: w: d, s): x an integer (w loaded, d unused) or a real pair (w
+  and d loaded), s a variable of at most n characters }
+procedure gstrstr(var x, w, d, s: item; n: integer; real: boolean);
+begin
+   if real then begin
+      emitr('add     ', 3, x.r, 0);
+      emitr('add     ', 4, x.r + 1, 0);
+      emitr('add     ', 5, w.r, 0);
+      emitr('add     ', 6, d.r, 0);
+      gaddrto(7, s);
+      loadimm(8, n);
+      gcallrt('p7_strr ')
+   end else begin
+      emitr('add     ', 3, x.r, 0);
+      emitr('add     ', 4, w.r, 0);
+      gaddrto(5, s);
+      loadimm(6, n);
+      gcallrt('p7_stri ')
+   end;
+   gfree(s);
+   if real then freereg(d.r);
+   freereg(w.r);
+   if real then freepair(x.r) else freereg(x.r)
+end;
+
+{ val(s, v, c): each an address in a register (mode mind, adr 0), in
+  that order; v takes the number as wide as its type, c the position
+  of the first wrong character or 0 }
+procedure gval(var s, v, c: item; real: boolean);
+var
+   ld, st: opname;
+begin
+   gaddrto(3, s);
+   gaddrto(4, c);
+   if real then begin
+      gcallrt('p7_valr ');
+      emitst('stw     ', v.r, 0, 1);
+      emitst('stw     ', v.r, 4, 2)
+   end else begin
+      gcallrt('p7_vali ');
+      ldst(v, ld, st);
+      emitst(st, v.r, 0, 1)
+   end;
+   freereg(c.r);
+   freereg(v.r);
+   gfree(s)
+end;
+
+{ a string function's result: a temporary made before the call, its
+  address the hidden last argument word }
+procedure gstrresult(var t: item);
+begin
+   gtempn(t, 256)
+end;
+
+procedure gstrarg(var t: item);
+var
+   r: integer;
+begin
+   r := getreg;
+   gaddrto(r, t)
+end;
+
 
 { the static link for a routine whose body is at level body, into r2 }
 procedure gstatlink(body: integer);
@@ -1067,7 +1531,10 @@ begin
       emitr('add     ', x.r + 1, 2, 0)
    end else begin
       x.r := getreg;
-      emitr('add     ', x.r, 1, 0)
+      emitr('add     ', x.r, 1, 0);
+      { a Turbo function of a narrow type left its result in a word }
+      x.mode := mreg;
+      if typs[x.typ].size < scalarsize then gnorm(x, x.typ)
    end;
    x.mode := mreg;
    x.pk := false
@@ -1177,7 +1644,12 @@ begin
    curdyn := 0;
    gla(5, inlab);
    gla(6, outlab);
-   gcallrt('p7_init ')
+   gcallrt('p7_init ');
+   if turbo then begin
+      { Turbo's ways of writing }
+      loadimm(3, 1);
+      gcallrt('p7_mode ')
+   end
 end;
 
 procedure gmainexit;
@@ -1460,7 +1932,9 @@ begin
       x.adr := x.adr + (i.val - lo) * n
    end else begin
       gload(i);
-      grange(i.r, lo, hi - lo + 1, 4);
+      { grange takes lo off the index as it checks it }
+      if rangecheck then grange(i.r, lo, hi - lo + 1, 4)
+      else if lo <> 0 then addimm(i.r, i.r, -lo);
       gscale(i.r, n);
       gelement(x, i)
    end;
@@ -2231,11 +2705,13 @@ end;
 { the set y (addressable) has no element outside lo..hi }
 procedure gsetcheck(var y: item; lo, hi: integer);
 begin
-   gaddrto(3, y);
-   loadimm(4, lo);
-   loadimm(5, hi);
-   loadimm(6, symline);
-   gcallrt('p7_schk ')
+   if rangecheck then begin
+      gaddrto(3, y);
+      loadimm(4, lo);
+      loadimm(5, hi);
+      loadimm(6, symline);
+      gcallrt('p7_schk ')
+   end
 end;
 
 { a with statement's record x (made selectable): an address in a

@@ -37,6 +37,7 @@
                                            P<base> }
    lbuf: packed array [1..lmax] of char;    { a line read back }
    started: boolean;   { the unit's first lines are written }
+   turbonote: boolean; { Turbo mode refused already }
    ncode, ndata, nglob: opname; { the unit's
                          CSECTs: PASCODE, PASDATA, PASGLOB, or a
                          segment's own }
