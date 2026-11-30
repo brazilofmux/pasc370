@@ -2376,8 +2376,22 @@ end;
 procedure gsettle(base: integer; var x: item; real: boolean;
                   src: integer);
 var
-   p: integer;
+   p, i, s: integer;
 begin
+   { a real already in the slot at base stays there: the slots above
+     go }
+   s := -1;
+   if real then
+      for i := 0 to rh - 1 do
+         if slotf[i] then
+            if physf(slotj[i]) = src then
+               if slotj[i] >= nf - nfpr then s := i;
+   if s = base then begin
+      while rh > base + 1 do freereg(2);
+      x.r := src;
+      x.mode := mreg;
+      x.pk := false
+   end else begin
    if real then rx('STD     ', src - 16, cscr, 0, 13);
    while rh > base do freereg(2);
    if real then begin
@@ -2390,6 +2404,7 @@ begin
    x.r := p;
    x.mode := mreg;
    x.pk := false
+   end
 end;
 
 { the integer in register r as a real, into floating register f }
