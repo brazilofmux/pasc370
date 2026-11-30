@@ -141,6 +141,7 @@ they must, the compiler saying by name which one a program outgrew.
   program; `external` and `fortran` directives, the latter calling
   fort370 code in `tests/s370/fortcall` (integers, REAL*8, arrays, a char as LOGICAL*1); record files, a file of T
   written FB with LRECL the size of T (`tests/s370/recfile`).  Still to
-  come: explicit DD binding.  COBOL subprograms are called with the
+  come: nothing of P7's list; explicit DD binding is
+  `reset(f, 'NAME')`, Pascal/VS's form (`tests/s370/ddname`).  COBOL subprograms are called with the
   fortran directive (`tests/s370/cobcall`, a cobc370 subprogram).  Turbo Pascal is out
   of scope.

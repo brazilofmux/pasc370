@@ -2959,6 +2959,18 @@ begin
    gcallrt('p7_fbind')
 end;
 
+{ reset(f, s) or rewrite(f, s): f's DD is the one string s names (a
+  packed array of char, its length its index type's); f stays for the
+  open that follows, s is freed }
+procedure gfname(var f, s: item);
+begin
+   pargadr(0, f);
+   pargadr(1, s);
+   pargimm(2, typs[s.typ].hi - typs[s.typ].lo + 1);
+   gcallrt('p7_fname');
+   gfree(s)
+end;
+
 { x := o(f), a boolean; f's register, if any, is freed first }
 procedure gfilepred(o: opname; var f, x: item);
 begin

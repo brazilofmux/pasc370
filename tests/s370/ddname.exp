@@ -1,0 +1,8 @@
+one         : abcde
+two         : pqr
+g p
+g x
+one         : xyz
+xyz
+pqr
+exit 0

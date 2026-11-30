@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <math.h>
 #include "p7dtoa.h"
 #include "mvs/recovery.h"
@@ -234,6 +235,25 @@ void p7_fbind(p7file *f, int k, const char *name, int n)
     (void)k;
     memset(f->dd, ' ', 8);
     memcpy(f->dd, name, (size_t)(n > 8 ? 8 : n));
+}
+
+/* reset(f, s) or rewrite(f, s) under (*$E+*): f is the DD s names,
+   upper case, up to its first blank or 8 characters.  A file was in
+   storage (no program parameter named it) until now: it is no longer */
+void p7_fname(p7file *f, const char *name, int n)
+{
+    int i;
+    memset(f->dd, ' ', 8);
+    for (i = 0; i < n && i < 8 && name[i] != ' '; i++)
+        f->dd[i] = (char)toupper((unsigned char)name[i]);
+    if (f->dd[0] == ' ')
+        p7_err(16, 0);
+    if (f->mem) {
+        hfree(f->mbuf);
+        f->mbuf = 0;
+        f->mem = 0;
+        f->mlen = f->mcap = f->mpos = 0;
+    }
 }
 
 static void forget(p7file *f)

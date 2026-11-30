@@ -144,7 +144,10 @@ initialization, which pasc370 does not do.
               reads it record for record; it is read back as the data
               set's records run, its elements end to end.
   local files a file variable no program parameter names is temporary,
-              kept in storage, and needs no DD
+              kept in storage, and needs no DD -- unless, under
+              (*$E+*), reset(f, s) or rewrite(f, s) names its DD: s a
+              string, upper-cased and cut at a blank or eight
+              characters
 
 Text input drops a record's trailing blanks: MVS pads records, and a
 Pascal line ends where its text does.  An empty line is written as one
