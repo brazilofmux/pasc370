@@ -24,7 +24,9 @@ run-time are new here.
 - **The PAT** (Pascal-P5's acceptance test) prints P5's own output line
   for line, but for 45 lines that EBCDIC order or hexadecimal floating
   point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).
-- **p7's 76 tests** pass on MVS (`tests/run-tests.sh`).
+- **p7's 76 tests** pass on MVS (`tests/run-tests.sh`), and pass again
+  when every one is compiled, assembled and linked on the guest
+  through PASCLG (`CLG=1 tests/run-tests.sh`).
 - **It installs on MVS** with no host left in the loop: `make mvs` builds
   `PASC370.xmit` (the compiler) and `PASCRT.xmit` (the run-time as an
   autocall library), and `jcl/PASCLG.jcl` compiles, assembles (IFOX00),

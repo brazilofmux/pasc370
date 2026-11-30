@@ -17,6 +17,12 @@ set -uo pipefail
 T="$(cd "$(dirname "$0")" && pwd)"
 P="$(dirname "$T")"
 "$P/build.sh" || exit 1
+# a test goes to MVS on cards, where editors number columns 73-80
+long="$(awk 'length($0) > 72 { print FILENAME ":" FNR }' "$T"/*/*.pas)"
+if [ -n "$long" ]; then
+    echo "run-tests.sh: test lines past column 72 (card images):"; echo "$long"
+    exit 1
+fi
 make -s -C "$P" runtime || exit 1
 CLG="${CLG:-0}"
 if [ "$CLG" = 1 ]; then make -s -C "$P" mvs > /dev/null || exit 1; fi

@@ -12,7 +12,7 @@ updates the commit and the table below.
 |---|---|
 | `src/head.pas`, `types.pas`, `vars.pas`, `scan.pas`, `parse.pas` | `pascal/src/` -- the front end, unchanged |
 | `src/s32/` | `pascal/src/s32/` -- SLOW-32's code generator, kept as the reference the S/370 one is written against; not built here |
-| `tests/m1` .. `m3err`, `l1`, `l1err`, `prt-verdicts.txt` | `pascal/tests/` |
+| `tests/m1` .. `m3err`, `l1`, `l1err`, `prt-verdicts.txt` | `pascal/tests/`, as of `8cece5e2` (wrapped to 72 columns); `NAME.exp370` and `NAME.err370` are this repository's own |
 | `ref/slow32/` | p7's run-time (`p7rt.c`), build and test scripts, and README, as they were: the reference for `runtime/` and `tests/` here |
 
 `src/s370/` and `runtime/` are new here.
