@@ -29,7 +29,7 @@ run-time are new here.
   built by pasc370, runs on MVS: its pcom compiles the PAT and its pint
   runs it, to P5's own output but for those lines and four where P5
   takes its host to be little-endian (`tests/run-p5.sh`).
-- **p7's 93 tests** pass on MVS (`tests/run-tests.sh`), and pass again
+- **95 tests** (p7's and pasc370's own) pass on MVS (`tests/run-tests.sh`), and pass again
   when every one is compiled, assembled and linked on the guest
   through PASCLG (`CLG=1 tests/run-tests.sh`).
 - **It installs on MVS** with no host left in the loop: `make mvs` builds
