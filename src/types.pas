@@ -1,0 +1,124 @@
+
+type
+   symbol = (sident, snumber, srealnum, sstring, splus, sminus, sstar, sslash,
+             seql, sneq, slss, sleq, sgtr, sgeq,
+             slparen, srparen, slbrack, srbrack, scomma, ssemicolon,
+             scolon, sbecomes, speriod, sdotdot, sarrow,
+             sand, sarray, sbegin, scase, sconst, sdiv, sdo, sdownto,
+             selse, send, sfile, sfor, sfunction, sgoto, sif, sin, slabel,
+             smod, snil, snot, sof, sor, spacked, sprocedure, sprogram,
+             srecord, srepeat, sset, sthen, sto, stype, suntil, svar,
+             swhile, swith, seof);
+
+   kwname = packed array [1..9] of char;
+
+   idclass = (cconst, ctype, cvar, cproc, cfunc, cstdproc, cstdfunc,
+              cbound);    { a conformant array's bound: adr holds it }
+
+   typform = (fint, fbool, fchar, fenum, fsubr, fpointer,
+              farray, frecord, fset, freal, ffile);
+
+   { a front-end operand: what the code generator is handed }
+   itemmode = (mconst,   { val }
+               mglob,    { static data: label adr }
+               mlocal,   { a frame variable: level lev, offset adr }
+               mind,     { an address in register r, plus adr }
+               mreg,     { a value in register r }
+               mtemp,    { a set temporary on the stack, made at depth adr }
+               mstk);    { an address kept in a stack slot made at depth
+                           lev, plus adr: a with statement's record }
+
+   item = record
+             mode: itemmode;
+             typ: integer;
+             val: integer;
+             lev: integer;
+             adr: integer;
+             r: integer;
+             pk: boolean;    { a byte: an element of a packed array }
+             novar: boolean  { a component of a packed structure, or a tag
+                               field: no variable parameter may be it }
+          end;
+
+   symrec = record
+               name: integer;      { first character in pool }
+               len: integer;
+               cls: idclass;
+               typ: integer;       { the type; a function's result }
+               lev: integer;       { the level it is declared at }
+               adr: integer;       { variable: offset or label; proc: label }
+               val: integer;       { constant's value; std routine's code }
+               isvarpar: boolean;  { a variable parameter: adr holds its address }
+               npar: integer;      { procedure: number of parameters }
+               nw: integer;        { procedure: words its parameters take }
+               par: integer;       { procedure: index of the first in pars }
+               fwd: boolean;       { procedure: declared forward, body to come }
+               isformal: boolean;  { procedure: a procedural parameter; adr
+                                     holds its code address and static link }
+               threat: boolean;    { variable: assigned from a nested routine,
+                                     so not a for statement's control }
+               resset: boolean;    { function: its result is assigned somewhere }
+               usedid: integer     { the scope (by serial) that last named it
+                                     from inside }
+            end;
+
+   parrec = record
+               typ: integer;       { its type; a functional one's result }
+               isvar: boolean;
+               kind: integer;      { 0 value, 1 variable, 2 procedural,
+                                     3 functional }
+               sub, nsub, subnw: integer;  { procedural: its own parameters,
+                                     as a procedure's par, npar and nw }
+               slot: integer;      { its frame address in the callee }
+               cfirst: boolean;    { the first of a conformant array
+                                     specification: its words are the
+                                     address, then each dimension's bounds }
+               name: integer;      { first character in parpool }
+               len: integer
+            end;
+
+   typrec = record
+               form: typform;
+               size: integer;      { bytes }
+               base: integer;      { subrange: host; pointer: target;
+                                     array: element; set: base type }
+               idx: integer;       { array: index type }
+               lo, hi: integer;    { enumeration, subrange, array index bounds }
+               pk: boolean;        { array: its elements are bytes }
+               packd: boolean;     { array, record: declared packed }
+               fld: integer;       { record: its first field }
+               cf: boolean;        { array: a conformant array schema; lo
+                                     and hi are its index type's bounds }
+               bnd, blev: integer; { conformant: the frame address and level
+                                     of its low bound, the high one above }
+               bnm, bl1, bl2: integer  { conformant: the bound identifiers'
+                                     names in parpool, the high one after the
+                                     low, and their lengths }
+            end;
+
+   fldrec = record
+               name: integer;      { first character in parpool }
+               len: integer;
+               typ: integer;
+               off: integer;       { byte offset in the record }
+               istag: boolean;     { a variant part's tag field }
+               next: integer       { the next field of the record, or 0 }
+            end;
+
+   setbits = array [0..255] of boolean;
+
+   { a real constant: its IEEE 754 double as four 16-bit pieces, c0 the
+     lowest; lab, its data label once the code generator has made one }
+   realrec = record
+                c0, c1, c2, c3: integer;
+                lab: integer
+             end;
+
+   labrec = record
+               num: integer;       { the label as written }
+               lev: integer;       { the level of its block }
+               alab: integer;      { its assembly label }
+               seq: integer;       { the statement sequence it is in, once
+                                     defined }
+               defined: boolean
+            end;

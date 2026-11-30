@@ -1,0 +1,2503 @@
+
+{ ---------------------------------------------------------------- parser }
+
+procedure expect(s: symbol; n: integer);
+begin
+   if sy = s then getsym else error(n)
+end;
+
+procedure needident;
+begin
+   if sy <> sident then error(2)
+end;
+
+function isdirective(k: kwname): boolean;
+var
+   i: integer;
+   same: boolean;
+begin
+   same := (sy = sident) and (idlen <= 9);
+   for i := 1 to 9 do
+      if same then
+         if i <= idlen then same := idbuf[i] = k[i]
+         else same := k[i] = ' ';
+   isdirective := same
+end;
+
+procedure mkconst(var x: item; t, v: integer);
+begin
+   x.mode := mconst;
+   x.typ := t;
+   x.val := v;
+   x.lev := 0;
+   x.adr := 0;
+   x.r := 0;
+   x.pk := false
+end;
+
+{ the current identifier, which must be declared }
+function declared: integer;
+var
+   s: integer;
+begin
+   needident;
+   s := lookup;
+   if s = 0 then error(11);
+   if s < scopesym[scopetop] then syms[s].usedid := scopeid[scopetop];
+   declared := s
+end;
+
+
+{ a constant: [sign] (unsigned number or constant identifier), or a
+  character string of length one }
+procedure constant(var t, v: integer);
+var
+   signed, neg: boolean;
+   s, i: integer;
+begin
+   signed := (sy = splus) or (sy = sminus);
+   neg := sy = sminus;
+   if signed then getsym;
+   if sy = snumber then begin
+      t := tint;
+      v := ival;
+      getsym
+   end else if sy = srealnum then begin
+      t := treal;
+      v := gcreal(false, realexp);
+      getsym
+   end else if sy = sident then begin
+      s := declared;
+      if syms[s].cls <> cconst then error(28);
+      if syms[s].typ = 0 then error(90);
+      t := syms[s].typ;
+      v := syms[s].val;
+      getsym
+   end else if (sy = sstring) and not signed then begin
+      if strlen = 1 then begin
+         t := tchar;
+         v := gchar(strbuf[1])
+      end else begin
+         { a string constant: its characters kept in parpool }
+         t := strtype(strlen);
+         if parpooltop + strlen > poolmax then error(51);
+         for i := 1 to strlen do parpool[parpooltop + i] := strbuf[i];
+         v := parpooltop + 1;
+         parpooltop := parpooltop + strlen
+      end;
+      getsym
+   end else
+      error(28);
+   if signed then
+      if t = treal then begin
+         if neg then v := gcrealneg(v)
+      end else begin
+         if host(t) <> tint then error(30);
+         if neg then v := -v
+      end
+end;
+
+{ the name in idbuf, kept in parpool; its first character }
+function keepname: integer;
+var
+   k: integer;
+begin
+   if parpooltop + idlen > poolmax then error(51);
+   for k := 1 to idlen do parpool[parpooltop + k] := idbuf[k];
+   keepname := parpooltop + 1;
+   parpooltop := parpooltop + idlen
+end;
+
+{ the field of record type t named in idbuf, or 0 }
+function findfield(t: integer): integer;
+var
+   f, k, found: integer;
+   same: boolean;
+begin
+   found := 0;
+   f := typs[t].fld;
+   while (f <> 0) and (found = 0) do begin
+      same := flds[f].len = idlen;
+      k := 1;
+      while same and (k <= idlen) do begin
+         same := parpool[flds[f].name + k - 1] = idbuf[k];
+         k := k + 1
+      end;
+      if same then found := f else f := flds[f].next
+   end;
+   findfield := found
+end;
+
+function typeden: integer; forward;
+
+{ fields of record rec from offset off; last is the field to link after }
+procedure fieldlist(rec: integer; var off, last: integer);
+var
+   first, lastf, f, t, k, start, maxoff, tagt, v, vt, lo, hi: integer;
+   more, done: boolean;
+   tagname: packed array [1..maxidlen] of char;
+   taglen: integer;
+
+   procedure addfield(t: integer);
+   begin
+      if findfield(rec) <> 0 then error(69);
+      if fldtop = fldmax then error(72);
+      fldtop := fldtop + 1;
+      flds[fldtop].name := keepname;
+      flds[fldtop].len := idlen;
+      flds[fldtop].typ := t;
+      flds[fldtop].off := 0;
+      flds[fldtop].istag := false;
+      flds[fldtop].next := 0;
+      if last = 0 then typs[rec].fld := fldtop
+      else flds[last].next := fldtop;
+      last := fldtop
+   end;
+
+begin
+   { the fixed part }
+   more := sy = sident;
+   while more do begin
+      first := fldtop + 1;
+      needident;
+      addfield(0);
+      getsym;
+      while sy = scomma do begin
+         getsym;
+         needident;
+         addfield(0);
+         getsym
+      end;
+      expect(scolon, 14);
+      lastf := fldtop;           { a nested record's fields come after }
+      t := typeden;
+      for f := first to lastf do begin
+         flds[f].typ := t;
+         flds[f].off := off;
+         off := off + galign(typs[t].size)
+      end;
+      more := false;
+      if sy = ssemicolon then begin
+         getsym;
+         more := sy = sident
+      end
+   end;
+   { the variant part }
+   if sy = scase then begin
+      getsym;
+      needident;
+      tagname := idbuf;
+      taglen := idlen;
+      getsym;
+      if sy = scolon then begin
+         getsym;
+         tagt := typeden;
+         for k := 1 to maxidlen do idbuf[k] := tagname[k];
+         idlen := taglen;
+         addfield(tagt);
+         flds[last].off := off;
+         flds[last].istag := true;
+         off := off + galign(typs[tagt].size)
+      end else begin
+         for k := 1 to maxidlen do idbuf[k] := tagname[k];
+         idlen := taglen;
+         k := lookup;
+         if k = 0 then error(11);
+         if syms[k].cls <> ctype then error(27);
+         tagt := syms[k].typ
+      end;
+      if not isordinal(tagt) then error(61);
+      if host(tagt) = tint then
+         if typs[tagt].form <> fsubr then error(92);
+      bounds(tagt, lo, hi);
+      expect(sof, 22);
+      start := off;
+      maxoff := off;
+      first := casetop + 1;
+      repeat
+         repeat
+            constant(vt, v);
+            if not isordinal(vt) then error(29);
+            if not compatible(vt, tagt) then error(29);
+            if (v < lo) or (v > hi) then error(53);
+            for k := first to casetop do
+               if casev[k] = v then error(92);
+            if casetop = casemax then error(57);
+            casetop := casetop + 1;
+            casev[casetop] := v;
+            done := sy <> scomma;
+            if not done then getsym
+         until done;
+         expect(scolon, 14);
+         expect(slparen, 16);
+         off := start;
+         fieldlist(rec, off, last);
+         if off > maxoff then maxoff := off;
+         expect(srparen, 17);
+         more := false;
+         if sy = ssemicolon then begin
+            getsym;
+            more := (sy <> send) and (sy <> srparen)
+         end
+      until not more;
+      if casetop - first + 1 <> hi - lo + 1 then error(92);
+      casetop := first - 1;
+      off := maxoff
+   end
+end;
+
+{ a subrange lo..hi, its lower bound's first symbol current }
+function subrange: integer;
+var
+   t1, t2, lo, hi, t: integer;
+begin
+   constant(t1, lo);
+   expect(sdotdot, 78);
+   constant(t2, hi);
+   if host(t1) <> host(t2) then error(29);
+   if not isordinal(t1) then error(61);
+   if lo > hi then error(64);
+   t := newtype(fsubr, scalarsize);
+   typs[t].base := host(t1);
+   typs[t].lo := lo;
+   typs[t].hi := hi;
+   subrange := t
+end;
+
+{ an ordinal type for an index or a set: its bounds }
+function ordtype(var lo, hi: integer): integer;
+var
+   t: integer;
+begin
+   t := typeden;
+   if not isordinal(t) then error(61);
+   bounds(t, lo, hi);
+   ordtype := t
+end;
+
+{ array [the index types, from the current one] of t }
+function arraytype(pk: boolean): integer;
+var
+   ix, lo, hi, el, t, n: integer;
+begin
+   ix := ordtype(lo, hi);
+   if sy = scomma then begin
+      getsym;
+      el := arraytype(pk)
+   end else begin
+      expect(srbrack, 77);
+      expect(sof, 22);
+      el := typeden
+   end;
+   t := newtype(farray, 0);
+   typs[t].idx := ix;
+   typs[t].base := el;
+   typs[t].lo := lo;
+   typs[t].hi := hi;
+   typs[t].pk := pk and bytesized(el);
+   typs[t].packd := pk;
+   if typs[t].pk then n := 1 else n := galign(typs[el].size);
+   { hi - lo cannot overflow unless the bounds' signs differ }
+   if lo < 0 then
+      if hi > 0 then
+         if hi > 16777216 + lo then error(70);
+   if hi - lo >= 16777216 div n then error(70);
+   typs[t].size := (hi - lo + 1) * n;
+   arraytype := t
+end;
+
+function typeden;
+var
+   t, s, n, off, last: integer;
+   pk, known: boolean;
+begin
+   pk := sy = spacked;
+   if pk then getsym;
+   if sy = sarrow then begin
+      getsym;
+      needident;
+      t := newtype(fpointer, scalarsize);
+      s := lookup;
+      known := false;
+      if s >= scopesym[scopetop] then          { s = 0 is below it }
+         if syms[s].cls = ctype then known := syms[s].typ <> 0;
+      if known then
+         typs[t].base := syms[s].typ
+      else if intypepart then begin
+         if fwdtop = fwdmax then error(73);
+         fwdtop := fwdtop + 1;
+         fwdptr[fwdtop] := t;
+         fwdlen[fwdtop] := idlen;
+         fwdname[fwdtop] := keepname
+      end else begin
+         if s = 0 then error(11);
+         if syms[s].cls <> ctype then error(27);
+         typs[t].base := syms[s].typ
+      end;
+      getsym
+   end else if sy = slparen then begin
+      t := newtype(fenum, scalarsize);
+      n := 0;
+      repeat
+         getsym;
+         needident;
+         s := enter(cconst);
+         syms[s].typ := t;
+         syms[s].val := n;
+         n := n + 1;
+         getsym
+      until sy <> scomma;
+      expect(srparen, 17);
+      typs[t].lo := 0;
+      typs[t].hi := n - 1
+   end else if sy = sarray then begin
+      getsym;
+      expect(slbrack, 16);
+      t := arraytype(pk)
+   end else if sy = srecord then begin
+      getsym;
+      t := newtype(frecord, 0);
+      typs[t].packd := pk;
+      off := 0;
+      last := 0;
+      fieldlist(t, off, last);
+      typs[t].size := galign(off);
+      expect(send, 23)
+   end else if sy = sset then begin
+      getsym;
+      expect(sof, 22);
+      s := ordtype(off, last);
+      if (off < 0) or (last > setmax) then error(63);
+      t := newtype(fset, setsize);
+      typs[t].base := s
+   end else if sy = sfile then begin
+      getsym;
+      expect(sof, 22);
+      s := typeden;
+      if hasfile(s) then error(98);
+      t := newtype(ffile, filehdr + galign(typs[s].size));
+      typs[t].base := s
+   end
+   else if sy = sident then begin
+      s := declared;
+      if syms[s].cls = ctype then begin
+         if syms[s].typ = 0 then error(90);
+         t := syms[s].typ;
+         getsym
+      end else
+         t := subrange
+   end else
+      t := subrange;
+   typeden := t
+end;
+
+{ the identifier just read, kept in parpool: where it starts }
+function parname: integer;
+var
+   k: integer;
+begin
+   if parpooltop + idlen > poolmax then error(51);
+   parname := parpooltop + 1;
+   for k := 1 to idlen do parpool[parpooltop + k] := idbuf[k];
+   parpooltop := parpooltop + idlen
+end;
+
+{ a type identifier, read: its type }
+function typeident: integer;
+var
+   s: integer;
+begin
+   needident;
+   s := declared;
+   if syms[s].cls <> ctype then error(27);
+   if syms[s].typ = 0 then error(90);
+   typeident := syms[s].typ;
+   getsym
+end;
+
+{ a conformant array schema (ISO 6.6.3.7), after "array" ("packed array"
+  if pk) and its "[" too unless bracket: a farray type marked cf, which is
+  distinct from every other type.  The bound identifiers are entered when
+  the list is done, and the words that will hold them are set then too }
+function schema(pk, bracket: boolean): integer;
+var
+   t, it, el, nm, hn, l1, l2: integer;
+   ipk: boolean;
+begin
+   if bracket then expect(slbrack, 16);
+   needident;
+   nm := parname;
+   l1 := idlen;
+   getsym;
+   expect(sdotdot, 78);
+   needident;
+   hn := parname;
+   l2 := idlen;
+   getsym;
+   expect(scolon, 14);
+   it := typeident;
+   if not isordinal(it) then error(61);
+   if sy = ssemicolon then begin
+      { the abbreviated form: "; spec" for "] of array [spec" }
+      if pk then error(77);
+      getsym;
+      el := schema(false, false)
+   end else begin
+      expect(srbrack, 77);
+      expect(sof, 22);
+      if (sy = spacked) or (sy = sarray) then begin
+         if pk then error(27);     { a packed schema's is a type identifier }
+         ipk := sy = spacked;
+         if ipk then getsym;
+         expect(sarray, 67);
+         el := schema(ipk, true)
+      end else
+         el := typeident
+   end;
+   t := newtype(farray, 0);
+   typs[t].idx := it;
+   typs[t].base := el;
+   if typs[it].form = fint then begin
+      typs[t].lo := -maxint;
+      typs[t].hi := maxint
+   end else
+      bounds(it, typs[t].lo, typs[t].hi);
+   typs[t].pk := pk and bytesized(el);
+   typs[t].packd := pk;
+   typs[t].cf := true;
+   typs[t].blev := level;
+   typs[t].bnm := nm;
+   typs[t].bl1 := l1;
+   typs[t].bl2 := l2;
+   schema := t
+end;
+
+{ the bound identifiers of the conformant array schema t, entered }
+procedure enterbounds(t: integer);
+var
+   k, b: integer;
+begin
+   while typs[t].cf do begin
+      idlen := typs[t].bl1;
+      for k := 1 to idlen do idbuf[k] := parpool[typs[t].bnm + k - 1];
+      b := enter(cbound);
+      syms[b].typ := typs[t].idx;
+      syms[b].adr := typs[t].bnd;
+      idlen := typs[t].bl2;
+      for k := 1 to idlen do
+         idbuf[k] := parpool[typs[t].bnm + typs[t].bl1 + k - 1];
+      b := enter(cbound);
+      syms[b].typ := typs[t].idx;
+      syms[b].adr := typs[t].bnd + 4;
+      t := typs[t].base
+   end
+end;
+
+{ the low (or high) bound of array type t: a constant, or the frame word of
+  a conformant array's }
+procedure bound(t: integer; high: boolean; var b: item);
+begin
+   b.typ := tint;
+   b.r := 0;
+   b.val := 0;
+   b.pk := false;
+   b.novar := true;
+   if typs[t].cf then begin
+      b.mode := mlocal;
+      b.lev := typs[t].blev;
+      b.adr := typs[t].bnd;
+      if high then b.adr := b.adr + 4
+   end else begin
+      b.mode := mconst;
+      b.lev := 0;
+      b.adr := 0;
+      if high then b.val := typs[t].hi else b.val := typs[t].lo
+   end
+end;
+
+{ the bytes an element of array t takes: a constant, unless the element is
+  a conformant array, when it is computed into a register }
+procedure stride(t: integer; var st: item);
+var
+   el: integer;
+   s, lo, hi: item;
+begin
+   el := typs[t].base;
+   if typs[t].pk then mkconst(st, tint, 1)
+   else if typs[el].cf then begin
+      stride(el, s);
+      bound(el, false, lo);
+      bound(el, true, hi);
+      gcsize(st, lo, hi, s, true)
+   end else
+      mkconst(st, tint, galign(typs[el].size))
+end;
+
+{ the bytes array t takes, likewise }
+procedure csize(t: integer; var s: item);
+var
+   st, lo, hi: item;
+begin
+   if typs[t].cf then begin
+      stride(t, st);
+      bound(t, false, lo);
+      bound(t, true, hi);
+      gcsize(s, lo, hi, st, false)
+   end else
+      mkconst(s, tint, typs[t].size)
+end;
+
+{ ------------------------------------------------------------ expressions }
+
+procedure expression(var x: item); forward;
+
+{ the identifier in idbuf as a field of an open with statement: x is that
+  field, and the identifier has been read }
+function withfield(var x: item): boolean;
+var
+   k, f: integer;
+begin
+   f := 0;
+   k := withtop;
+   while (k > 0) and (f = 0) do begin
+      f := findfield(withtyp[k]);
+      if f = 0 then k := k - 1
+   end;
+   if f <> 0 then begin
+      gwithfield(withs[k], x, flds[f].off);
+      x.novar := typs[withtyp[k]].packd or flds[f].istag;
+      x.typ := flds[f].typ;
+      x.pk := false;
+      getsym
+   end;
+   lastvar := 0;
+   withfield := f <> 0
+end;
+
+{ [ ] . ^ after a variable }
+procedure selectors(var x: item);
+var
+   t, f, m: integer;
+   i, lo, hi, span, st: item;
+   done: boolean;
+begin
+   while sy in [slbrack, speriod, sarrow] do
+      if sy = slbrack then begin
+         getsym;
+         repeat
+            t := x.typ;
+            if typs[t].form <> farray then error(67);
+            m := gtempmark;
+            expression(i);
+            if not compatible(i.typ, typs[t].idx) then error(29);
+            if i.mode <> mconst then gload(i);
+            grelease(m);
+            if typs[t].cf then begin
+               gload(i);
+               bound(t, false, lo);
+               bound(t, true, hi);
+               mkconst(span, tint, 0);
+               stride(t, st);
+               gcindex(x, i, lo, hi, span, st, typs[t].pk)
+            end else if typs[t].pk then
+               gindex(x, i, typs[t].lo, typs[t].hi, 1, true)
+            else
+               gindex(x, i, typs[t].lo, typs[t].hi,
+                      galign(typs[typs[t].base].size), false);
+            if typs[t].packd then x.novar := true;
+            x.typ := typs[t].base;
+            done := sy <> scomma;
+            if not done then getsym
+         until done;
+         expect(srbrack, 77)
+      end else if sy = speriod then begin
+         getsym;
+         if typs[x.typ].form <> frecord then error(66);
+         needident;
+         f := findfield(x.typ);
+         if f = 0 then error(65);
+         gselectable(x);
+         x.adr := x.adr + flds[f].off;
+         if typs[x.typ].packd or flds[f].istag then x.novar := true;
+         x.typ := flds[f].typ;
+         x.pk := false;
+         getsym
+      end else begin
+         getsym;
+         t := typs[x.typ].base;
+         if isfile(x.typ) then
+            gfilebuf(x)
+         else begin
+            if typs[x.typ].form <> fpointer then error(68);
+            gderefptr(x)
+         end;
+         x.novar := false;
+         x.typ := t
+      end
+end;
+
+{ the variable symbol s names (its identifier already read), selectors too }
+procedure designator(s: integer; var x: item);
+begin
+   x.typ := syms[s].typ;
+   x.r := 0;
+   x.val := 0;
+   x.pk := false;
+   if syms[s].lev = 0 then begin
+      x.mode := mglob;
+      x.lev := 0;
+      x.adr := syms[s].adr
+   end else begin
+      x.mode := mlocal;
+      x.lev := syms[s].lev;
+      x.adr := syms[s].adr
+   end;
+   x.novar := false;
+   if syms[s].isvarpar then gderef(x);
+   if sy in [slbrack, speriod, sarrow] then begin
+      selectors(x);
+      lastvar := 0
+   end else
+      lastvar := s
+end;
+
+{ the variable the last designator named whole is assigned to: from a
+  routine nested in its block that is a threat to it as a for statement's
+  control, and inside such a for statement an error }
+procedure threaten;
+var
+   k: integer;
+begin
+   if lastvar <> 0 then begin
+      if syms[lastvar].lev < level then syms[lastvar].threat := true;
+      for k := 1 to fortop do
+         if forvars[k] = lastvar then error(91)
+   end
+end;
+
+{ a variable access, from its identifier }
+procedure variable(var x: item);
+var
+   s: integer;
+begin
+   needident;
+   if withfield(x) then
+      selectors(x)
+   else begin
+      s := declared;
+      if syms[s].cls <> cvar then error(34);
+      getsym;
+      designator(s, x)
+   end
+end;
+
+{ x := x op y, folded when both are constants }
+procedure fold(op: symbol; var x: item; var y: item);
+var
+   a, b, r: integer;
+begin
+   a := x.val;
+   b := y.val;
+   r := 0;
+   if op = splus then begin
+      if ((b > 0) and (a > maxint - b)) or ((b < 0) and (a < -maxint - b)) then
+         error(45);
+      r := a + b
+   end else if op = sminus then begin
+      if ((b < 0) and (a > maxint + b)) or ((b > 0) and (a < -maxint + b)) then
+         error(45);
+      r := a - b
+   end else if op = sstar then begin
+      if (a <> 0) and (b <> 0) then
+         if abs(b) > maxint div abs(a) then error(45);
+      r := a * b
+   end else if op = sdiv then begin
+      if b = 0 then error(44);
+      r := a div b
+   end else if op = smod then begin
+      if b <= 0 then error(44);
+      r := a - (a div b) * b;
+      if r < 0 then r := r + b
+   end else if op = sand then r := ord((a = 1) and (b = 1))
+   else if op = sor then r := ord((a = 1) or (b = 1))
+   else if op = seql then r := ord(a = b)
+   else if op = sneq then r := ord(a <> b)
+   else if op = slss then r := ord(a < b)
+   else if op = sleq then r := ord(a <= b)
+   else if op = sgtr then r := ord(a > b)
+   else if op = sgeq then r := ord(a >= b);
+   x.val := r
+end;
+
+procedure binary(op: symbol; var x, y: item);
+var
+   rel: boolean;
+   f: typform;
+begin
+   rel := op in [seql, sneq, slss, sleq, sgtr, sgeq];
+   f := typs[x.typ].form;
+   if op = sin then begin
+      if typs[y.typ].form <> fset then error(75);
+      if not isordinal(x.typ) then error(43);
+      if y.typ <> tempty then
+         if host(typs[y.typ].base) <> host(x.typ) then error(29);
+      gin(x, y);
+      x.typ := tbool
+   end else if f = fset then begin
+      if not compatible(x.typ, y.typ) then error(29);
+      if op in [splus, sminus, sstar] then begin
+         gsetop(op, x, y);
+         if x.typ = tempty then x.typ := y.typ
+      end else if op in [seql, sneq, sleq, sgeq] then begin
+         gsetrel(op, x, y);
+         x.typ := tbool
+      end else
+         error(76)
+   end else if isstring(x.typ) then begin
+      if not rel then error(76);
+      if not compatible(x.typ, y.typ) then error(29);
+      gstrrel(op, x, y, typs[x.typ].hi);
+      x.typ := tbool
+   end else if f = fpointer then begin
+      if (op <> seql) and (op <> sneq) then error(76);
+      if not compatible(x.typ, y.typ) then error(29);
+      gop(op, x, y);
+      x.typ := tbool
+   end else if (x.typ = treal) or (y.typ = treal) or (op = sslash) then begin
+      if (x.typ <> treal) and (host(x.typ) <> tint) then error(29);
+      if (y.typ <> treal) and (host(y.typ) <> tint) then error(29);
+      if op in [splus, sminus, sstar, sslash] then begin
+         grealop(op, x, y);
+         x.typ := treal
+      end else if rel then begin
+         grealop(op, x, y);
+         x.typ := tbool
+      end else
+         error(76)
+   end else begin
+      if not isscalar(x.typ) or not isscalar(y.typ) then error(76);
+      if op in [splus, sminus, sstar, sdiv, smod] then begin
+         if (host(x.typ) <> tint) or (host(y.typ) <> tint) then error(30)
+      end else if op = sslash then
+         error(32)
+      else if op in [sand, sor] then begin
+         if (host(x.typ) <> tbool) or (host(y.typ) <> tbool) then error(31)
+      end else if not compatible(x.typ, y.typ) then
+         error(29);
+      if (x.mode = mconst) and (y.mode = mconst) then fold(op, x, y)
+      else gop(op, x, y);
+      if rel then x.typ := tbool
+      else x.typ := host(x.typ)
+   end
+end;
+
+{ ready x to be an operator's left operand }
+procedure leftop(op: symbol; var x: item);
+begin
+   if op = sin then gload(x)
+   else if isscalar(x.typ) and (x.mode <> mconst) then gload(x)
+end;
+
+{ a value parameter or assignment's source y, checked against type t and
+  loaded; a subrange is checked against its bounds }
+procedure loadas(t: integer; var y: item);
+begin
+   if (t <> treal) and (y.typ = treal) then error(29);
+   if (t = treal) and (y.typ <> treal) then begin
+      if y.mode = mconst then y.val := gcrealint(y.val) else gtoreal(y);
+      y.typ := treal
+   end;
+   if typs[t].form = fsubr then begin
+      if y.mode = mconst then begin
+         if (y.val < typs[t].lo) or (y.val > typs[t].hi) then error(53)
+      end else begin
+         gload(y);
+         if (typs[y.typ].form <> fsubr) or (typs[y.typ].lo < typs[t].lo) or
+            (typs[y.typ].hi > typs[t].hi) then
+            gcheck(y, typs[t].lo, typs[t].hi)
+      end
+   end
+end;
+
+{ a set value y going into a variable of set type t: no element may lie
+  outside t's base type }
+procedure setcheck(t: integer; var y: item);
+var
+   lo, hi: integer;
+begin
+   bounds(typs[t].base, lo, hi);
+   if (lo > 0) or (hi < setmax) then
+      if y.typ <> tempty then gsetcheck(y, lo, hi)
+end;
+
+{ types a and b are the same, or are equivalent conformant array schemas }
+function equivalent(a, b: integer): boolean;
+var
+   e: boolean;
+begin
+   e := a = b;
+   if not e then
+      if typs[a].cf then
+         if typs[b].cf then
+            if (typs[a].idx = typs[b].idx) and (typs[a].packd = typs[b].packd) then
+               e := equivalent(typs[a].base, typs[b].base);
+   equivalent := e
+end;
+
+{ parameter lists a (na of them) and b (nb) are congruent (ISO 6.6.3.6) }
+function congruent(a, na, b, nb: integer): boolean;
+var
+   i: integer;
+   c: boolean;
+begin
+   c := na = nb;
+   i := 0;
+   while c and (i < na) do begin
+      c := (pars[a + i].kind = pars[b + i].kind) and
+           (pars[a + i].cfirst = pars[b + i].cfirst) and
+           equivalent(pars[a + i].typ, pars[b + i].typ);
+      if c and (pars[a + i].kind >= 2) then
+         c := congruent(pars[a + i].sub, pars[a + i].nsub, pars[b + i].sub, pars[b + i].nsub);
+      i := i + 1
+   end;
+   congruent := c
+end;
+
+{ array type at is conformable with the conformant array schema t (ISO
+  6.6.3.8); if at is itself a conformant array's, its bounds are checked
+  when they are passed }
+procedure conformable(at, t: integer);
+var
+   done: boolean;
+begin
+   done := false;
+   repeat
+      if typs[at].form <> farray then error(100);
+      if typs[at].packd <> typs[t].packd then error(100);
+      if not compatible(typs[at].idx, typs[t].idx) then error(100);
+      if not typs[at].cf then
+         if (typs[at].lo < typs[t].lo) or (typs[at].hi > typs[t].hi) then
+            error(100);
+      if typs[typs[t].base].cf then begin
+         at := typs[at].base;
+         t := typs[t].base
+      end else begin
+         if typs[at].base <> typs[t].base then error(100);
+         done := true
+      end
+   until done
+end;
+
+{ the bounds of array type at, as argument words for the conformant array
+  schema t: each dimension's low and high }
+procedure cfbounds(at, t: integer);
+var
+   b: item;
+   k: integer;
+   done: boolean;
+begin
+   done := false;
+   repeat
+      for k := 0 to 1 do begin
+         bound(at, k = 1, b);
+         gload(b);
+         if typs[at].cf then
+            if (typs[at].lo < typs[t].lo) or (typs[at].hi > typs[t].hi) then
+               gcheck(b, typs[t].lo, typs[t].hi)
+      end;
+      if typs[typs[t].base].cf then begin
+         at := typs[at].base;
+         t := typs[t].base
+      end else
+         done := true
+   until done
+end;
+
+{ a call of the procedure or function s, its identifier already read }
+procedure call(s: integer; var x: item);
+var
+   save, mark, n, p, t, v, at: integer;
+   a: item;
+   done: boolean;
+begin
+   gspill(save, mark);
+   n := 0;
+   if sy = slparen then begin
+      getsym;
+      repeat
+         if n >= syms[s].npar then error(35);
+         p := syms[s].par + n;
+         t := pars[p].typ;
+         if pars[p].kind >= 2 then begin
+            { a procedure or function, passed with its static link }
+            v := declared;
+            if pars[p].kind = 2 then begin
+               if syms[v].cls <> cproc then error(85)
+            end else if syms[v].cls <> cfunc then error(85);
+            if syms[v].typ <> t then error(85);
+            if not congruent(syms[v].par, syms[v].npar, pars[p].sub, pars[p].nsub) then
+               error(85);
+            getsym;
+            gprocarg(v)
+         end else if typs[t].cf then begin
+            if pars[p].isvar then begin
+               variable(a);
+               if a.pk or a.novar then error(74);
+               threaten
+            end else begin
+               expression(a);
+               if typs[a.typ].cf then error(102)
+            end;
+            if pars[p].cfirst then begin
+               conformable(a.typ, t);
+               at := a.typ;
+               gaddr(a);
+               cfbounds(at, t)
+            end else begin
+               { the same type as the first of its specification's }
+               if a.typ <> at then error(101);
+               gaddr(a)
+            end
+         end else if pars[p].isvar then begin
+            variable(a);
+            if a.typ <> t then error(29);
+            if a.pk or a.novar then error(74);
+            threaten;
+            gaddr(a)
+         end else begin
+            expression(a);
+            if hasfile(t) then error(84);
+            if not compatible(a.typ, t) then error(29);
+            if isscalar(t) then begin
+               loadas(t, a);
+               gload(a)
+            end else begin
+               if typs[t].form = fset then setcheck(t, a);
+               gaddr(a)
+            end
+         end;
+         n := n + 1;
+         done := sy <> scomma;
+         if not done then getsym
+      until done;
+      if sy <> srparen then error(56);
+      getsym
+   end;
+   if n <> syms[s].npar then error(35);
+   if syms[s].isformal then gcallformal(syms[s].lev, syms[s].adr, save, mark)
+   else gcall(syms[s].adr, syms[s].lev + 1, save, mark);
+   if syms[s].cls = cfunc then begin
+      x.typ := syms[s].typ;
+      gresult(x)
+   end
+end;
+
+procedure stdfunc(code: integer; var x: item);
+var
+   f: item;
+   lo, hi: integer;
+begin
+   if code >= 16 then begin           { eof, eoln }
+      if sy = slparen then begin
+         getsym;
+         variable(f);
+         if not isfile(f.typ) then error(82);
+         expect(srparen, 17)
+      end else
+         designator(inputsym, f);
+      if code = 16 then gfilepred('p7_eof  ', f, x)
+      else begin
+         if not istext(f.typ) then error(83);
+         gfilepred('p7_eoln ', f, x)
+      end;
+      x.typ := tbool
+   end else begin
+   expect(slparen, 16);
+   expression(x);
+   if (code <= 2) and (x.typ = treal) then
+      grealfn(code, x)
+   else if code >= 8 then begin    { trunc .. arctan: of a real }
+      if (x.typ <> treal) and (host(x.typ) <> tint) then error(29);
+      if x.typ <> treal then begin
+         if x.mode = mconst then x.val := gcrealint(x.val) else gtoreal(x);
+         x.typ := treal
+      end;
+      if code = 8 then gtrunc(x)
+      else if code = 9 then grealcall('p7_round', x, false)
+      else if code = 10 then grealcall('sin     ', x, true)
+      else if code = 11 then grealcall('cos     ', x, true)
+      else if code = 12 then grealcall('exp     ', x, true)
+      else if code = 13 then grealcall('p7_ln   ', x, true)
+      else if code = 14 then grealcall('p7_sqrt ', x, true)
+      else grealcall('atan    ', x, true);
+      if code <= 9 then x.typ := tint
+   end else if code = 1 then begin { abs }
+      if host(x.typ) <> tint then error(30);
+      if x.mode = mconst then x.val := abs(x.val) else gabs(x);
+      x.typ := tint
+   end else if code = 2 then begin { sqr }
+      if host(x.typ) <> tint then error(30);
+      if x.mode = mconst then begin
+         if x.val <> 0 then
+            if abs(x.val) > maxint div abs(x.val) then error(45);
+         x.val := x.val * x.val
+      end else
+         gsqr(x);
+      x.typ := tint
+   end else if code = 3 then begin { odd }
+      if host(x.typ) <> tint then error(30);
+      if x.mode = mconst then x.val := ord(odd(x.val)) else godd(x);
+      x.typ := tbool
+   end else if code = 4 then begin { ord }
+      if not isordinal(x.typ) then error(43);
+      if x.mode <> mconst then gload(x);
+      x.typ := tint
+   end else if code = 5 then begin { chr }
+      if host(x.typ) <> tint then error(30);
+      if x.mode = mconst then begin
+         if (x.val < 0) or (x.val > 255) then error(53)
+      end else begin
+         gload(x);
+         gcheck(x, 0, 255)
+      end;
+      x.typ := tchar
+   end else if (code = 6) or (code = 7) then begin  { succ, pred }
+      if not isordinal(x.typ) then error(43);
+      x.typ := host(x.typ);
+      if x.mode = mconst then begin
+         if code = 6 then begin
+            if x.val = maxint then error(45);
+            x.val := x.val + 1
+         end else begin
+            if x.val = -maxint then error(45);
+            x.val := x.val - 1
+         end;
+         if x.typ <> tint then begin
+            bounds(x.typ, lo, hi);
+            if (x.val < lo) or (x.val > hi) then error(53)
+         end
+      end else begin
+         if x.typ = tint then begin
+            lo := 0;
+            hi := 0
+         end else
+            bounds(x.typ, lo, hi);
+         if code = 6 then gaddconst(x, 1, x.typ = tint, lo, hi)
+         else gaddconst(x, -1, x.typ = tint, lo, hi)
+      end
+   end;
+   expect(srparen, 17)
+   end
+end;
+
+{ [ ... ], the bracket already read }
+procedure setconstructor(var x: item);
+var
+   bits: setbits;
+   anybits, made, done: boolean;
+   e, e2, t: item;
+   eltyp, v: integer;
+begin
+   for v := 0 to setmax do bits[v] := false;
+   anybits := false;
+   made := false;
+   eltyp := 0;
+   if sy <> srbrack then
+      repeat
+         expression(e);
+         if not isordinal(e.typ) then error(43);
+         if eltyp = 0 then eltyp := host(e.typ)
+         else if host(e.typ) <> eltyp then error(29);
+         if e.mode <> mconst then gload(e);
+         if sy = sdotdot then begin
+            getsym;
+            expression(e2);
+            if host(e2.typ) <> eltyp then error(29);
+            if (e.mode = mconst) and (e2.mode = mconst) and not made then begin
+               if e.val <= e2.val then begin
+                  if (e.val < 0) or (e2.val > setmax) then error(63);
+                  for v := e.val to e2.val do bits[v] := true;
+                  anybits := true
+               end
+            end else begin
+               gload(e2);
+               gload(e);
+               if not made then begin
+                  gsettemp(bits, anybits, t);
+                  made := true
+               end;
+               gsetrange(t, e, e2)
+            end
+         end else if (e.mode = mconst) and not made then begin
+            if (e.val < 0) or (e.val > setmax) then error(63);
+            bits[e.val] := true;
+            anybits := true
+         end else begin
+            gload(e);
+            if not made then begin
+               gsettemp(bits, anybits, t);
+               made := true
+            end;
+            gsetadd(t, e)
+         end;
+         done := sy <> scomma;
+         if not done then getsym
+      until done;
+   expect(srbrack, 77);
+   if made then x := t else gconstset(bits, x);
+   if eltyp = 0 then x.typ := tempty else x.typ := setof(eltyp)
+end;
+
+procedure factor(var x: item);
+var
+   s, i: integer;
+begin
+   if sy = snumber then begin
+      mkconst(x, tint, ival);
+      getsym
+   end else if sy = srealnum then begin
+      mkconst(x, treal, gcreal(false, realexp));
+      getsym
+   end else if sy = sstring then begin
+      if strlen = 1 then
+         mkconst(x, tchar, gchar(strbuf[1]))
+      else begin
+         gstrlit(x);
+         x.typ := strtype(strlen)
+      end;
+      getsym
+   end else if sy = snil then begin
+      mkconst(x, tnil, 0);
+      getsym
+   end else if sy = slbrack then begin
+      getsym;
+      setconstructor(x)
+   end else if sy = slparen then begin
+      getsym;
+      expression(x);
+      expect(srparen, 17)
+   end else if sy = snot then begin
+      getsym;
+      factor(x);
+      if host(x.typ) <> tbool then error(31);
+      if x.mode = mconst then x.val := 1 - x.val else gnot(x);
+      x.typ := tbool
+   end else if sy = sident then begin
+      if withfield(x) then
+         selectors(x)
+      else begin
+         s := declared;
+         getsym;
+         if syms[s].cls = cconst then begin
+            if isstring(syms[s].typ) then begin
+               strlen := typs[syms[s].typ].hi;
+               for i := 1 to strlen do strbuf[i] := parpool[syms[s].val + i - 1];
+               gstrlit(x);
+               x.typ := syms[s].typ
+            end else
+               mkconst(x, syms[s].typ, syms[s].val)
+         end else if syms[s].cls = cvar then designator(s, x)
+         else if syms[s].cls = cfunc then call(s, x)
+         else if syms[s].cls = cstdfunc then stdfunc(syms[s].val, x)
+         else if syms[s].cls = cbound then begin
+            { neither a constant nor a variable: a frame word, read }
+            x.mode := mlocal;
+            x.typ := syms[s].typ;
+            x.lev := syms[s].lev;
+            x.adr := syms[s].adr;
+            x.val := 0;
+            x.r := 0;
+            x.pk := false;
+            x.novar := true;
+            gload(x)
+         end else error(33)
+      end
+   end else
+      error(33)
+end;
+
+procedure term(var x: item); forward;
+
+{ x and y, x or y: y is evaluated only when x does not decide (ISO 7185
+  leaves this to the implementation; Turbo Pascal and FPC do the same) }
+procedure shortcircuit(op: symbol; var x: item; isterm: boolean);
+var
+   y: item;
+   lab, m: integer;
+begin
+   if host(x.typ) <> tbool then error(31);
+   gload(x);
+   m := gtempmark;
+   lab := gshortbegin(op, x);
+   if isterm then factor(y) else term(y);
+   if host(y.typ) <> tbool then error(31);
+   gload(y);
+   grelease(m);
+   gshortend(x, y, lab);
+   x.typ := tbool
+end;
+
+procedure term;
+var
+   op: symbol;
+   y: item;
+begin
+   factor(x);
+   while sy in [sstar, sslash, sdiv, smod, sand] do begin
+      op := sy;
+      getsym;
+      if (op = sand) and (x.mode <> mconst) then
+         shortcircuit(op, x, true)
+      else begin
+         leftop(op, x);
+         factor(y);
+         binary(op, x, y)
+      end
+   end
+end;
+
+procedure simpleexpr(var x: item);
+var
+   op: symbol;
+   y: item;
+   signed, neg: boolean;
+begin
+   signed := (sy = splus) or (sy = sminus);
+   neg := sy = sminus;
+   if signed then getsym;
+   term(x);
+   if signed then
+      if x.typ = treal then begin
+         if neg then
+            if x.mode = mconst then x.val := gcrealneg(x.val) else grealneg(x)
+      end else begin
+         if host(x.typ) <> tint then error(30);
+         if neg then
+            if x.mode = mconst then x.val := -x.val else gneg(x)
+      end;
+   while sy in [splus, sminus, sor] do begin
+      op := sy;
+      getsym;
+      if (op = sor) and (x.mode <> mconst) then
+         shortcircuit(op, x, false)
+      else begin
+         leftop(op, x);
+         term(y);
+         binary(op, x, y)
+      end
+   end
+end;
+
+procedure expression;
+var
+   op: symbol;
+   y: item;
+begin
+   simpleexpr(x);
+   if sy in [seql, sneq, slss, sleq, sgtr, sgeq, sin] then begin
+      op := sy;
+      getsym;
+      leftop(op, x);
+      simpleexpr(y);
+      binary(op, x, y)
+   end
+end;
+
+{ a boolean expression, loaded, with its set temporaries released }
+procedure condition(var x: item);
+var
+   m: integer;
+begin
+   m := gtempmark;
+   expression(x);
+   if host(x.typ) <> tbool then error(31);
+   if x.mode <> mconst then gload(x);
+   grelease(m)
+end;
+
+{ an ordinal expression, loaded, with its set temporaries released }
+procedure ordinal(var x: item);
+var
+   m: integer;
+begin
+   m := gtempmark;
+   expression(x);
+   if not isordinal(x.typ) then error(43);
+   gload(x);
+   grelease(m)
+end;
+
+{ ------------------------------------------------------------- statements }
+
+{ x := y }
+procedure assign(var x, y: item);
+var
+   n: item;
+begin
+   if isfile(x.typ) then error(54);
+   if not compatible(x.typ, y.typ) then error(29);
+   if isscalar(x.typ) then begin
+      loadas(x.typ, y);
+      gstore(x, y)
+   end else begin
+      if typs[x.typ].form = fset then setcheck(x.typ, y);
+      if typs[x.typ].cf then begin
+         csize(x.typ, n);
+         gcopyv(x, y, n)
+      end else
+         gcopy(x, y, typs[x.typ].size)
+   end
+end;
+
+{ one element of write or writeln to the text file f }
+procedure writeone(var x, f: item);
+var
+   w, d: item;
+   t: integer;
+begin
+   if isstring(x.typ) then begin
+      if sy = scolon then begin
+         getsym;
+         expression(w);
+         if host(w.typ) <> tint then error(30)
+      end else
+         mkconst(w, tint, typs[x.typ].hi);
+      gload(w);
+      gwrstr(x, w, typs[x.typ].hi, f)
+   end else if x.typ = treal then begin
+      gload(x);
+      if sy = scolon then begin
+         getsym;
+         expression(w);
+         if host(w.typ) <> tint then error(30)
+      end else
+         mkconst(w, tint, 22);
+      gload(w);
+      if sy = scolon then begin
+         getsym;
+         expression(d);
+         if host(d.typ) <> tint then error(30)
+      end else
+         mkconst(d, tint, -maxint);   { no fraction digits }
+      gload(d);
+      gwrreal(x, w, d, f)
+   end else begin
+      t := host(x.typ);
+      if (t <> tint) and (t <> tbool) and (t <> tchar) then error(29);
+      gload(x);
+      if sy = scolon then begin
+         getsym;
+         expression(w);
+         if host(w.typ) <> tint then error(30)
+      end else if t = tint then
+         mkconst(w, tint, 11)
+      else if t = tbool then
+         mkconst(w, tint, 5)
+      else
+         mkconst(w, tint, 1);
+      gload(w);
+      if t = tint then gwrite('p7_wri  ', 2, f)
+      else if t = tbool then gwrite('p7_wrb  ', 2, f)
+      else gwrite('p7_wrc  ', 2, f)
+   end
+end;
+
+{ a file variable, the argument of a file procedure or function }
+procedure filearg(var f: item);
+begin
+   variable(f);
+   if not isfile(f.typ) then error(82)
+end;
+
+{ the bytes of an element of array type t }
+function elsize(t: integer): integer;
+begin
+   if typs[t].pk then elsize := 1 else elsize := galign(typs[typs[t].base].size)
+end;
+
+{ the arrays of pack or unpack agree: x unpacked, y packed; returns the
+  number of elements y has }
+function packcheck(var x, y: item): integer;
+var
+   n: integer;
+begin
+   if typs[x.typ].form <> farray then error(88);
+   if typs[x.typ].pk then error(88);
+   if not compatible(typs[x.typ].base, typs[y.typ].base) then error(29);
+   n := typs[y.typ].hi - typs[y.typ].lo + 1;
+   if n > typs[x.typ].hi - typs[x.typ].lo + 1 then error(53);
+   packcheck := n
+end;
+
+{ pack or unpack's index into the unpacked array x: read and loaded }
+procedure packindex(var x, i: item);
+var
+   m: integer;
+begin
+   if typs[x.typ].form <> farray then error(88);
+   expect(scomma, 56);
+   m := gtempmark;
+   expression(i);
+   if not compatible(i.typ, typs[x.typ].idx) then error(29);
+   if i.mode <> mconst then gload(i);
+   grelease(m)
+end;
+
+{ x := x[i], the first of n elements pack or unpack takes, all within x }
+procedure packelem(var x, i: item; n: integer);
+var
+   t: integer;
+begin
+   t := x.typ;
+   gindex(x, i, typs[t].lo, typs[t].hi - n + 1, galign(typs[typs[t].base].size), false);
+   x.typ := t
+end;
+
+{ pack(x, i, y) or unpack(y, x, i) where an array is a conformant one's:
+  the number of elements y has, and so whether they all lie in x from i
+  on, are known at run time }
+procedure packconf(var x, y, i: item; ispack: boolean);
+var
+   t: integer;
+   lo, hi, span, st: item;
+begin
+   if typs[x.typ].form <> farray then error(88);
+   if typs[x.typ].pk then error(88);
+   if not compatible(typs[x.typ].base, typs[y.typ].base) then error(29);
+   gload(i);
+   bound(y.typ, false, lo);
+   bound(y.typ, true, hi);
+   gspan(span, lo, hi);
+   t := x.typ;
+   bound(t, false, lo);
+   bound(t, true, hi);
+   mkconst(st, tint, elsize(t));
+   gcindex(x, i, lo, hi, span, st, false);
+   x.typ := t;
+   if ispack then gpackv(x, y, span, elsize(t), elsize(y.typ))
+   else gpackv(y, x, span, elsize(y.typ), elsize(t))
+end;
+
+{ write writeln new dispose read readln reset rewrite get put page pack
+  unpack: codes 1 to 13 }
+procedure stdproc(code: integer);
+var
+   x, y, f, b: item;
+   t, v: integer;
+   paren, more, text: boolean;
+begin
+   if (code = 1) or (code = 2) or (code = 5) or (code = 6) then begin
+      if code <= 2 then designator(outputsym, f) else designator(inputsym, f);
+      paren := sy = slparen;
+      more := false;
+      if paren then begin
+         getsym;
+         if code <= 2 then expression(x) else begin
+            variable(x);
+            threaten
+         end;
+         more := true;
+         if isfile(x.typ) then begin
+            f := x;
+            more := sy = scomma;
+            if more then begin
+               getsym;
+               if code <= 2 then expression(x) else begin
+                  variable(x);
+                  threaten
+               end
+            end
+         end
+      end;
+      text := istext(f.typ);
+      if ((code = 2) or (code = 6)) and not text then error(83);
+      while more do begin
+         if text and (code <= 2) then
+            writeone(x, f)
+         else if text then begin
+            t := host(x.typ);
+            if t = tint then begin
+               gfilefn('p7_rdi  ', f, y, false);
+               y.typ := tint
+            end else if t = tchar then begin
+               gfilefn('p7_rdc  ', f, y, false);
+               y.typ := tchar
+            end else if x.typ = treal then begin
+               y.typ := treal;
+               gfilefn('p7_rdr  ', f, y, true)
+            end else
+               error(29);
+            assign(x, y)
+         end else if code <= 2 then begin
+            gfbuf(f, b);
+            b.typ := typs[f.typ].base;
+            assign(b, x);
+            gfilecall('p7_put  ', f)
+         end else begin
+            gfbuf(f, b);
+            b.typ := typs[f.typ].base;
+            assign(x, b);
+            gfilecall('p7_get  ', f)
+         end;
+         more := sy = scomma;
+         if more then begin
+            getsym;
+            if code <= 2 then expression(x) else begin
+               variable(x);
+               threaten
+            end
+         end
+      end;
+      if paren then expect(srparen, 17);
+      if code = 2 then gfilecall('p7_wln  ', f)
+      else if code = 6 then gfilecall('p7_rdln ', f);
+      gfree(f)
+   end else if (code = 3) or (code = 4) then begin
+      expect(slparen, 16);
+      if code = 3 then begin           { new }
+         variable(x);
+         if typs[x.typ].form <> fpointer then error(68)
+      end else begin                   { dispose }
+         expression(x);
+         if typs[x.typ].form <> fpointer then error(68)
+      end;
+      while sy = scomma do begin       { variant tags: the whole record is used }
+         getsym;
+         constant(t, v)
+      end;
+      if code = 3 then gnew(x, typs[typs[x.typ].base].size)
+      else gdispose(x);
+      expect(srparen, 17)
+   end else if code = 11 then begin    { page }
+      if sy = slparen then begin
+         getsym;
+         filearg(f);
+         expect(srparen, 17)
+      end else
+         designator(outputsym, f);
+      if not istext(f.typ) then error(83);
+      gfilecall('p7_page ', f);
+      gfree(f)
+   end else if code >= 12 then begin   { pack, unpack }
+      expect(slparen, 16);
+      if code = 12 then begin
+         variable(x);                  { pack(a, i, z) }
+         packindex(x, b);
+         expect(scomma, 56);
+         variable(y);
+         if typs[y.typ].form <> farray then error(87);
+         if typs[x.typ].cf or typs[y.typ].cf then
+            packconf(x, y, b, true)
+         else begin
+            t := packcheck(x, y);
+            v := elsize(x.typ);
+            packelem(x, b, t);
+            gpack(x, y, t, v, elsize(y.typ))
+         end
+      end else begin
+         variable(y);                  { unpack(z, a, i) }
+         if typs[y.typ].form <> farray then error(87);
+         expect(scomma, 56);
+         variable(x);
+         if typs[x.typ].cf or typs[y.typ].cf then begin
+            packindex(x, b);
+            packconf(x, y, b, false)
+         end else begin
+            t := packcheck(x, y);
+            v := elsize(x.typ);
+            packindex(x, b);
+            packelem(x, b, t);
+            gpack(y, x, t, elsize(y.typ), v)
+         end
+      end;
+      expect(srparen, 17)
+   end else begin                      { reset rewrite get put }
+      expect(slparen, 16);
+      filearg(f);
+      if code = 7 then
+         gfileopen('p7_reset', f, typs[typs[f.typ].base].size, istext(f.typ))
+      else if code = 8 then
+         gfileopen('p7_rwrt ', f, typs[typs[f.typ].base].size, istext(f.typ))
+      else if code = 9 then
+         gfilecall('p7_get  ', f)
+      else
+         gfilecall('p7_put  ', f);
+      gfree(f);
+      expect(srparen, 17)
+   end
+end;
+
+{ statement sequences, for the rules of goto (ISO 6.8.1): a label must be
+  on a statement of a sequence that contains the goto, and a goto out of a
+  routine must reach the outermost sequence of the target's block }
+procedure openseq;
+begin
+   if seqtop = seqmax then error(48);
+   seqtop := seqtop + 1;
+   seqparent[seqtop] := curseq;
+   seqd[seqtop] := stmtdepth;
+   curseq := seqtop
+end;
+
+procedure closeseq;
+begin
+   curseq := seqparent[curseq]
+end;
+
+{ sequence a is b or contains it }
+function encloses(a, b: integer): boolean;
+var
+   done: boolean;
+begin
+   done := false;
+   while not done do
+      if b = 0 then done := true
+      else if b = a then done := true
+      else b := seqparent[b];
+   encloses := (b = a) and (a <> 0)
+end;
+
+{ label l is defined in sequence q: the gotos that came first must agree }
+procedure labeldefined(l, q: integer);
+var
+   k: integer;
+begin
+   labs[l].seq := q;
+   k := 1;
+   while k <= pendtop do
+      if pendlab[k] = l then begin
+         if pendseq[k] = 0 then begin
+            if q <> blockseq[labs[l].lev] then error(97)
+         end else if not encloses(q, pendseq[k]) then
+            error(97);
+         pendlab[k] := pendlab[pendtop];
+         pendseq[k] := pendseq[pendtop];
+         pendtop := pendtop - 1
+      end else
+         k := k + 1
+end;
+
+procedure statement;
+var
+   s, l, ltop, lend, lhit, lnext, labpc, first, t, v, i, mark, nwith, regs: integer;
+   x, y, a, b: item;
+   up, done, more, pseudo: boolean;
+begin
+   mark := gtempmark;
+   regs := gregs;
+   stmtdepth := stmtdepth + 1;
+   pseudo := false;
+   if sy = snumber then begin
+      if ival > 9999 then error(41);
+      l := findlab(ival);
+      if l = 0 then error(38);
+      if labs[l].defined then error(39);
+      labs[l].defined := true;
+      glabelstmt(labs[l].alab);
+      if stmtdepth <> seqd[curseq] + 1 then begin
+         { not a statement of a sequence: only gotos inside it reach it }
+         openseq;
+         pseudo := true
+      end;
+      labeldefined(l, curseq);
+      getsym;
+      expect(scolon, 14)
+   end;
+   if sy = sident then begin
+      if withfield(x) then begin
+         selectors(x);
+         expect(sbecomes, 15);
+         expression(y);
+         assign(x, y)
+      end else begin
+         s := declared;
+         getsym;
+         if syms[s].cls = cvar then begin
+            designator(s, x);
+            threaten;
+            expect(sbecomes, 15);
+            expression(y);
+            assign(x, y)
+         end else if syms[s].cls = cfunc then begin
+            { the result of a function whose body this is in }
+            if syms[s].lev + 1 > level then error(54);
+            if active[syms[s].lev + 1] <> s then error(54);
+            syms[s].resset := true;
+            x.mode := mlocal;
+            x.lev := syms[s].lev + 1;
+            x.adr := gresultslot;
+            x.typ := syms[s].typ;
+            x.r := 0;
+            x.pk := false;
+            expect(sbecomes, 15);
+            expression(y);
+            assign(x, y)
+         end else if syms[s].cls = cproc then
+            call(s, x)
+         else if syms[s].cls = cstdproc then
+            stdproc(syms[s].val)
+         else
+            error(60)
+      end
+   end else if sy = sbegin then begin
+      getsym;
+      openseq;
+      statement;
+      while sy = ssemicolon do begin
+         getsym;
+         statement
+      end;
+      closeseq;
+      expect(send, 23)
+   end else if sy = sif then begin
+      getsym;
+      condition(x);
+      expect(sthen, 19);
+      lnext := gnewlabel;
+      gfjump(x, lnext);
+      statement;
+      if sy = selse then begin
+         lend := gnewlabel;
+         gjump(lend);
+         glabel(lnext);
+         getsym;
+         statement;
+         glabel(lend)
+      end else
+         glabel(lnext)
+   end else if sy = swhile then begin
+      getsym;
+      ltop := gnewlabel;
+      lend := gnewlabel;
+      glabel(ltop);
+      condition(x);
+      expect(sdo, 20);
+      gfjump(x, lend);
+      statement;
+      gjump(ltop);
+      glabel(lend)
+   end else if sy = srepeat then begin
+      getsym;
+      ltop := gnewlabel;
+      glabel(ltop);
+      labpc := gpc;
+      openseq;
+      statement;
+      while sy = ssemicolon do begin
+         getsym;
+         statement
+      end;
+      closeseq;
+      expect(suntil, 24);
+      condition(x);
+      gbackfjump(x, ltop, labpc)
+   end else if sy = sfor then begin
+      getsym;
+      needident;
+      if withfield(x) then error(52);
+      s := declared;
+      if syms[s].cls <> cvar then error(34);
+      if (syms[s].lev <> level) or syms[s].isvarpar then error(52);
+      if not isordinal(syms[s].typ) then error(43);
+      if syms[s].threat then error(91);
+      getsym;
+      designator(s, x);
+      threaten;
+      expect(sbecomes, 15);
+      ordinal(a);
+      if not compatible(a.typ, x.typ) then error(29);
+      up := sy = sto;
+      if not up and (sy <> sdownto) then error(21);
+      getsym;
+      ordinal(b);
+      if not compatible(b.typ, x.typ) then error(29);
+      expect(sdo, 20);
+      lend := gnewlabel;
+      ltop := gnewlabel;
+      if typs[x.typ].form = fsubr then
+         gforbegin(x, a, b, up, lend, true, typs[x.typ].lo, typs[x.typ].hi)
+      else
+         gforbegin(x, a, b, up, lend, false, 0, 0);
+      glabel(ltop);
+      if fortop = formax then error(48);
+      fortop := fortop + 1;
+      forvars[fortop] := s;
+      statement;
+      fortop := fortop - 1;
+      gforend(x, a, up, ltop, lend)
+   end else if sy = scase then begin
+      getsym;
+      ordinal(x);
+      expect(sof, 22);
+      lend := gnewlabel;
+      first := casetop + 1;
+      repeat
+         lhit := gnewlabel;
+         lnext := gnewlabel;
+         repeat
+            constant(t, v);
+            if not isordinal(t) then error(29);
+            if not compatible(t, x.typ) then error(29);
+            for i := first to casetop do
+               if casev[i] = v then error(57);
+            if casetop = casemax then error(57);
+            casetop := casetop + 1;
+            casev[casetop] := v;
+            gcasetest(x.r, v, lhit);
+            done := sy <> scomma;
+            if not done then getsym
+         until done;
+         expect(scolon, 14);
+         gjump(lnext);
+         glabel(lhit);
+         statement;
+         gjump(lend);
+         glabel(lnext);
+         more := sy = ssemicolon;
+         if more then begin
+            getsym;
+            more := sy <> send
+         end
+      until not more;
+      gcaseerror;
+      glabel(lend);
+      expect(send, 23);
+      freereg(x.r);
+      casetop := first - 1
+   end else if sy = sgoto then begin
+      getsym;
+      if sy <> snumber then error(41);
+      i := 0;
+      l := labtop;
+      while l > 0 do
+         if labs[l].num = ival then begin
+            i := l;
+            l := 0
+         end else
+            l := l - 1;
+      if i = 0 then error(38);
+      if labs[i].defined then begin
+         if labs[i].lev = level then begin
+            if not encloses(labs[i].seq, curseq) then error(97)
+         end else if labs[i].seq <> blockseq[labs[i].lev] then
+            error(97)
+      end else begin
+         if pendtop = pendmax then error(42);
+         pendtop := pendtop + 1;
+         pendlab[pendtop] := i;
+         if labs[i].lev = level then pendseq[pendtop] := curseq
+         else pendseq[pendtop] := 0
+      end;
+      if labs[i].lev = level then gjump(labs[i].alab)
+      else gnonlocal(labs[i].alab, labs[i].lev, framelow[labs[i].lev],
+                     framedyn[labs[i].lev]);
+      getsym
+   end else if sy = swith then begin
+      getsym;
+      nwith := 0;
+      repeat
+         variable(x);
+         if typs[x.typ].form <> frecord then error(66);
+         gselectable(x);
+         gwith(x);
+         if withtop = withmax then error(71);
+         withtop := withtop + 1;
+         withs[withtop] := x;
+         withtyp[withtop] := x.typ;
+         nwith := nwith + 1;
+         done := sy <> scomma;
+         if not done then getsym
+      until done;
+      expect(sdo, 20);
+      statement;
+      for i := 1 to nwith do begin
+         gfree(withs[withtop]);
+         withtop := withtop - 1
+      end
+   end;
+   if pseudo then closeseq;
+   stmtdepth := stmtdepth - 1;
+   grelease(mark);
+   if gregs <> regs then error(99)
+end;
+
+{ ----------------------------------------------------------- declarations }
+
+procedure labelpart;
+var
+   done: boolean;
+begin
+   getsym;
+   repeat
+      if sy <> snumber then error(41);
+      if ival > 9999 then error(41);
+      if findlab(ival) <> 0 then error(39);
+      if labtop = labmax then error(42);
+      labtop := labtop + 1;
+      labs[labtop].num := ival;
+      labs[labtop].lev := level;
+      labs[labtop].alab := gnewlabel;
+      labs[labtop].defined := false;
+      getsym;
+      done := sy <> scomma;
+      if not done then getsym
+   until done;
+   expect(ssemicolon, 12)
+end;
+
+procedure constpart;
+var
+   s, t, v: integer;
+begin
+   getsym;
+   repeat
+      needident;
+      s := enter(cconst);
+      getsym;
+      expect(seql, 18);
+      constant(t, v);
+      syms[s].typ := t;
+      syms[s].val := v;
+      expect(ssemicolon, 12)
+   until sy <> sident
+end;
+
+procedure typepart;
+var
+   s, k, i, first: integer;
+begin
+   getsym;
+   intypepart := true;
+   first := fwdtop + 1;
+   repeat
+      needident;
+      s := enter(ctype);
+      getsym;
+      expect(seql, 18);
+      syms[s].typ := typeden;
+      expect(ssemicolon, 12)
+   until sy <> sident;
+   intypepart := false;
+   { pointer types naming a type declared later in this part }
+   for k := first to fwdtop do begin
+      idlen := fwdlen[k];
+      for i := 1 to idlen do idbuf[i] := parpool[fwdname[k] + i - 1];
+      s := lookup;
+      if s = 0 then error(11);
+      if syms[s].cls <> ctype then error(27);
+      typs[fwdptr[k]].base := syms[s].typ
+   end;
+   fwdtop := first - 1
+end;
+
+procedure varpart(var nextadr: integer);
+var
+   s, first, lasts, t, k, i: integer;
+   same: boolean;
+begin
+   getsym;
+   repeat
+      first := symtop + 1;
+      needident;
+      s := enter(cvar);
+      getsym;
+      while sy = scomma do begin
+         getsym;
+         needident;
+         s := enter(cvar);
+         getsym
+      end;
+      expect(scolon, 14);
+      lasts := symtop;           { an enumeration's constants come after }
+      t := typeden;
+      for s := first to lasts do begin
+         syms[s].typ := t;
+         if level = 0 then begin
+            syms[s].adr := gglobal(galign(typs[t].size));
+            if isfile(t) then
+               for k := 1 to pptop do
+                  if pplen[k] = syms[s].len then begin
+                     same := true;
+                     for i := 0 to pplen[k] - 1 do
+                        if parpool[ppname[k] + i] <> pool[syms[s].name + i] then
+                           same := false;
+                     if same then pplab[k] := syms[s].adr
+                  end
+         end else begin
+            nextadr := nextadr - galign(typs[t].size);
+            syms[s].adr := nextadr
+         end
+      end;
+      expect(ssemicolon, 12)
+   until sy <> sident
+end;
+
+procedure block(fsym: integer); forward;
+
+{ a parameter of a procedure, into the symbol table again from pars }
+procedure reenter(p: integer);
+var
+   k, n: integer;
+begin
+   idlen := pars[p].len;
+   for k := 1 to idlen do idbuf[k] := parpool[pars[p].name + k - 1];
+   if pars[p].kind = 2 then n := enter(cproc)
+   else if pars[p].kind = 3 then n := enter(cfunc)
+   else n := enter(cvar);
+   syms[n].typ := pars[p].typ;
+   syms[n].isvarpar := pars[p].isvar or typs[pars[p].typ].cf;
+   syms[n].adr := pars[p].slot;
+   if pars[p].kind >= 2 then begin
+      syms[n].isformal := true;
+      syms[n].par := pars[p].sub;
+      syms[n].npar := pars[p].nsub;
+      syms[n].nw := pars[p].subnw
+   end
+end;
+
+{ the formal parameter list of routine s, if any, and a function's result
+  type: its parameters into the current scope, their entries into pars }
+procedure formals(s: integer; isfunc: boolean);
+var
+   i, k, n, nw, t, first, lasts, p, nm, ln, c, d: integer;
+   isvar, isproc, done, pk: boolean;
+   plist: array [1..plistmax] of parrec;
+begin
+   n := 0;
+   nw := 0;
+   if sy = slparen then begin
+      getsym;
+      repeat
+         isvar := sy = svar;
+         if isvar then getsym;
+         isproc := (sy = sprocedure) or (sy = sfunction);
+         if isproc then begin
+            { procedure name (its parameters) or function ...: type }
+            k := ord(sy = sfunction);
+            getsym;
+            needident;
+            if k = 1 then p := enter(cfunc) else p := enter(cproc);
+            syms[p].isformal := true;
+            nm := keepname;
+            ln := idlen;
+            getsym;
+            openscope;
+            level := level + 1;
+            formals(p, k = 1);
+            closescope;
+            level := level - 1;
+            if n = plistmax then error(86);
+            n := n + 1;
+            plist[n].typ := syms[p].typ;
+            plist[n].isvar := false;
+            plist[n].kind := 2 + k;
+            plist[n].sub := syms[p].par;
+            plist[n].nsub := syms[p].npar;
+            plist[n].subnw := syms[p].nw;
+            plist[n].cfirst := false;
+            plist[n].slot := gparword(nw, 2, false);
+            plist[n].name := nm;
+            plist[n].len := ln
+         end else begin
+            first := symtop + 1;
+            needident;
+            i := enter(cvar);
+            getsym;
+            while sy = scomma do begin
+               getsym;
+               needident;
+               i := enter(cvar);
+               getsym
+            end;
+            expect(scolon, 14);
+            lasts := symtop;
+            if (sy = spacked) or (sy = sarray) then begin
+               pk := sy = spacked;
+               if pk then getsym;
+               expect(sarray, 67);
+               t := schema(pk, true)
+            end else
+               t := typeden;
+            if not isvar and hasfile(t) then error(84);
+            for i := first to lasts do begin
+               syms[i].typ := t;
+               syms[i].isvarpar := isvar;
+               if n = plistmax then error(86);
+               n := n + 1;
+               plist[n].typ := t;
+               plist[n].isvar := isvar;
+               plist[n].kind := ord(isvar);
+               plist[n].sub := 0;
+               plist[n].nsub := 0;
+               plist[n].subnw := 0;
+               plist[n].cfirst := false;
+               if typs[t].cf then begin
+                  { the address; the first of the specification has each
+                    dimension's bounds after it, which the bound
+                    identifiers name }
+                  syms[i].isvarpar := true;
+                  if i = first then begin
+                     plist[n].cfirst := true;
+                     d := 0;
+                     c := t;
+                     while typs[c].cf do begin
+                        d := d + 1;
+                        c := typs[c].base
+                     end;
+                     plist[n].slot := gparword(nw, 1 + 2 * d, false);
+                     d := plist[n].slot + 1;
+                     c := t;
+                     while typs[c].cf do begin
+                        typs[c].bnd := d;
+                        d := d + 2;
+                        c := typs[c].base
+                     end
+                  end else
+                     plist[n].slot := gparword(nw, 1, false)
+               end else if not isvar and (t = treal) then
+                  plist[n].slot := gparword(nw, 2, true)
+               else
+                  plist[n].slot := gparword(nw, 1, false);
+               if parpooltop + syms[i].len > poolmax then error(51);
+               plist[n].name := parpooltop + 1;
+               plist[n].len := syms[i].len;
+               for k := 0 to syms[i].len - 1 do
+                  parpool[parpooltop + 1 + k] := pool[syms[i].name + k];
+               parpooltop := parpooltop + syms[i].len
+            end
+         end;
+         done := sy <> ssemicolon;
+         if not done then getsym
+      until done;
+      expect(srparen, 17)
+   end;
+   { the list goes into pars in one piece, after any procedural parameter's
+     own; the words' addresses, now that their number is known }
+   if partop + n > parmax then error(50);
+   syms[s].par := partop + 1;
+   syms[s].npar := n;
+   syms[s].nw := nw;
+   for i := 1 to n do begin
+      plist[i].slot := gparadr(plist[i].slot, nw);
+      pars[partop + i] := plist[i];
+      syms[scopesym[scopetop] + i - 1].adr := plist[i].slot
+   end;
+   partop := partop + n;
+   for i := 1 to n do
+      if plist[i].cfirst then begin
+         c := plist[i].typ;
+         while typs[c].cf do begin
+            typs[c].bnd := gparadr(typs[c].bnd, nw);
+            c := typs[c].base
+         end;
+         enterbounds(plist[i].typ)
+      end;
+   if isfunc then begin
+      expect(scolon, 14);
+      t := typeden;
+      if not isscalar(t) then error(79);
+      syms[s].typ := t
+   end
+end;
+
+procedure procdecl(isfunc: boolean);
+var
+   s, i: integer;
+   body: boolean;
+begin
+   getsym;
+   needident;
+   s := lookup;
+   body := false;
+   if s >= scopesym[scopetop] then
+      if syms[s].fwd and ((syms[s].cls = cfunc) = isfunc) and
+         ((syms[s].cls = cproc) or (syms[s].cls = cfunc)) then
+         body := true;
+   if not body then begin
+      if isfunc then s := enter(cfunc) else s := enter(cproc);
+      syms[s].adr := gnewlabel
+   end;
+   getsym;
+   openscope;
+   level := level + 1;
+   if body then begin
+      if (sy = slparen) or (sy = scolon) then error(55);
+      for i := 0 to syms[s].npar - 1 do reenter(syms[s].par + i);
+      for i := 0 to syms[s].npar - 1 do
+         if pars[syms[s].par + i].cfirst then enterbounds(pars[syms[s].par + i].typ)
+   end else
+      formals(s, isfunc);
+   { names used in the heading are not used in the block (ISO 6.2.2.7) }
+   scopeserial := scopeserial + 1;
+   scopeid[scopetop] := scopeserial;
+   expect(ssemicolon, 12);
+   if isdirective('forward  ') then begin
+      if body then error(10);
+      syms[s].fwd := true;
+      getsym
+   end else begin
+      syms[s].fwd := false;
+      block(s)
+   end;
+   expect(ssemicolon, 12);
+   closescope;
+   level := level - 1
+end;
+
+procedure block;
+var
+   nextadr, i, k, t, dyn: integer;
+   n: item;
+begin
+   active[level] := fsym;
+   dyn := 0;
+   if fsym = 0 then nextadr := 0
+   else begin
+      nextadr := gframestart(syms[fsym].nw);
+      { a structured value parameter is copied into the frame }
+      for i := 0 to syms[fsym].npar - 1 do begin
+         k := scopesym[scopetop] + i;
+         t := syms[k].typ;
+         if syms[k].cls = cvar then
+            if not syms[k].isvarpar and not isscalar(t) then begin
+               nextadr := nextadr - galign(typs[t].size);
+               syms[k].adr := nextadr
+            end;
+         if syms[k].cls = cvar then
+            if typs[t].cf and not pars[syms[fsym].par + i].isvar then dyn := 1
+      end;
+      if dyn <> 0 then begin
+         { a value conformant array is copied below the frame, so the
+           stack pointer is not a constant distance from the frame }
+         nextadr := nextadr - 4;
+         dyn := nextadr
+      end
+   end;
+   if sy = slabel then labelpart;
+   if sy = sconst then constpart;
+   if sy = stype then typepart;
+   if sy = svar then varpart(nextadr);
+   framelow[level] := nextadr;
+   framedyn[level] := dyn;
+   while (sy = sprocedure) or (sy = sfunction) do procdecl(sy = sfunction);
+   for i := scopesym[scopetop] to symtop do
+      if (syms[i].cls = cproc) or (syms[i].cls = cfunc) then
+         if syms[i].fwd then error(47);
+   if fsym = 0 then begin
+      gmainentry(syms[inputsym].adr, syms[outputsym].adr);
+      for i := 1 to pptop do
+         if pplab[i] <> 0 then gfbind(pplab[i], i)
+   end else begin
+      gprocentry(fsym, syms[fsym].adr, syms[fsym].nw, nextadr);
+      for i := 0 to syms[fsym].npar - 1 do begin
+         k := scopesym[scopetop] + i;
+         t := syms[k].typ;
+         if syms[k].cls = cvar then
+            if not syms[k].isvarpar and not isscalar(t) then
+               gcopyin(pars[syms[fsym].par + i].slot, syms[k].adr, typs[t].size)
+      end;
+      for i := 0 to syms[fsym].npar - 1 do begin
+         k := scopesym[scopetop] + i;
+         t := syms[k].typ;
+         if syms[k].cls = cvar then
+            if typs[t].cf and not pars[syms[fsym].par + i].isvar then begin
+               csize(t, n);
+               gconfin(pars[syms[fsym].par + i].slot, n)
+            end
+      end;
+      if dyn <> 0 then gdynbase(dyn);
+      for i := scopesym[scopetop] + syms[fsym].npar to symtop do
+         if syms[i].cls = cvar then
+            if isfile(syms[i].typ) then glocalfile('p7_finit', syms[i].adr)
+   end;
+   expect(sbegin, 25);
+   openseq;
+   blockseq[level] := curseq;
+   statement;
+   while sy = ssemicolon do begin
+      getsym;
+      statement
+   end;
+   closeseq;
+   expect(send, 23);
+   for i := scopelab[scopetop] to labtop do
+      if not labs[i].defined then error(40);
+   if fsym <> 0 then
+      if syms[fsym].cls = cfunc then
+         if not syms[fsym].resset then error(96);
+   if fsym <> 0 then
+      for i := scopesym[scopetop] + syms[fsym].npar to symtop do
+         if syms[i].cls = cvar then
+            if isfile(syms[i].typ) then glocalfile('p7_fcls ', syms[i].adr);
+   if fsym = 0 then gmainexit
+   else gprocexit(syms[fsym].cls = cfunc, syms[fsym].typ = treal)
+end;
+
+procedure programme;
+var
+   s, i, k: integer;
+   done, seenin, seenout, same: boolean;
+begin
+   expect(sprogram, 26);
+   needident;
+   getsym;
+   seenin := false;
+   seenout := false;
+   if sy = slparen then begin
+      getsym;
+      repeat
+         needident;
+         s := lookup;
+         if s = inputsym then begin
+            if seenin then error(95);
+            seenin := true
+         end else if s = outputsym then begin
+            if seenout then error(95);
+            seenout := true
+         end else begin
+            for i := 1 to pptop do
+               if pplen[i] = idlen then begin
+                  same := true;
+                  for k := 1 to idlen do
+                     if parpool[ppname[i] + k - 1] <> idbuf[k] then same := false;
+                  if same then error(95)
+               end;
+            if pptop = ppmax then error(50);
+            pptop := pptop + 1;
+            pplen[pptop] := idlen;
+            ppname[pptop] := keepname;
+            pplab[pptop] := 0
+         end;
+         getsym;
+         done := sy <> scomma;
+         if not done then getsym
+      until done;
+      expect(srparen, 17)
+   end;
+   expect(ssemicolon, 12);
+   openscope;
+   block(0);
+   if sy <> speriod then error(13)
+end;
+
+procedure inituniverse;
+var
+   s, i: integer;
+begin
+   for i := 1 to strmax do strtypes[i] := 0;
+   for i := 1 to typmax do settypes[i] := 0;
+   openscope;
+   tint := newtype(fint, scalarsize);
+   tbool := newtype(fbool, scalarsize);
+   typs[tbool].hi := 1;
+   tchar := newtype(fchar, scalarsize);
+   typs[tchar].hi := 255;
+   tnil := newtype(fpointer, scalarsize);
+   tempty := newtype(fset, setsize);
+   treal := newtype(freal, realsize);
+   s := stdid('integer  ', ctype);
+   syms[s].typ := tint;
+   s := stdid('boolean  ', ctype);
+   syms[s].typ := tbool;
+   s := stdid('char     ', ctype);
+   syms[s].typ := tchar;
+   s := stdid('real     ', ctype);
+   syms[s].typ := treal;
+   ttext := newtype(ffile, filehdr + galign(1));
+   typs[ttext].base := tchar;
+   typs[ttext].lo := 1;
+   s := stdid('text     ', ctype);
+   syms[s].typ := ttext;
+   inputsym := stdid('input    ', cvar);
+   syms[inputsym].typ := ttext;
+   syms[inputsym].adr := gglobal(36);
+   outputsym := stdid('output   ', cvar);
+   syms[outputsym].typ := ttext;
+   syms[outputsym].adr := gglobal(36);
+   s := stdid('false    ', cconst);
+   syms[s].typ := tbool;
+   syms[s].val := 0;
+   s := stdid('true     ', cconst);
+   syms[s].typ := tbool;
+   syms[s].val := 1;
+   s := stdid('maxint   ', cconst);
+   syms[s].typ := tint;
+   syms[s].val := maxint;
+   s := stdid('write    ', cstdproc);
+   syms[s].val := 1;
+   s := stdid('writeln  ', cstdproc);
+   syms[s].val := 2;
+   s := stdid('new      ', cstdproc);
+   syms[s].val := 3;
+   s := stdid('dispose  ', cstdproc);
+   syms[s].val := 4;
+   s := stdid('abs      ', cstdfunc);
+   syms[s].val := 1;
+   s := stdid('sqr      ', cstdfunc);
+   syms[s].val := 2;
+   s := stdid('odd      ', cstdfunc);
+   syms[s].val := 3;
+   s := stdid('ord      ', cstdfunc);
+   syms[s].val := 4;
+   s := stdid('chr      ', cstdfunc);
+   syms[s].val := 5;
+   s := stdid('succ     ', cstdfunc);
+   syms[s].val := 6;
+   s := stdid('pred     ', cstdfunc);
+   syms[s].val := 7;
+   s := stdid('trunc    ', cstdfunc);
+   syms[s].val := 8;
+   s := stdid('round    ', cstdfunc);
+   syms[s].val := 9;
+   s := stdid('sin      ', cstdfunc);
+   syms[s].val := 10;
+   s := stdid('cos      ', cstdfunc);
+   syms[s].val := 11;
+   s := stdid('exp      ', cstdfunc);
+   syms[s].val := 12;
+   s := stdid('ln       ', cstdfunc);
+   syms[s].val := 13;
+   s := stdid('sqrt     ', cstdfunc);
+   syms[s].val := 14;
+   s := stdid('arctan   ', cstdfunc);
+   syms[s].val := 15;
+   s := stdid('eof      ', cstdfunc);
+   syms[s].val := 16;
+   s := stdid('eoln     ', cstdfunc);
+   syms[s].val := 17;
+   s := stdid('read     ', cstdproc);
+   syms[s].val := 5;
+   s := stdid('readln   ', cstdproc);
+   syms[s].val := 6;
+   s := stdid('reset    ', cstdproc);
+   syms[s].val := 7;
+   s := stdid('rewrite  ', cstdproc);
+   syms[s].val := 8;
+   s := stdid('get      ', cstdproc);
+   syms[s].val := 9;
+   s := stdid('put      ', cstdproc);
+   syms[s].val := 10;
+   s := stdid('page     ', cstdproc);
+   syms[s].val := 11;
+   s := stdid('pack     ', cstdproc);
+   syms[s].val := 12;
+   s := stdid('unpack   ', cstdproc);
+   syms[s].val := 13
+end;
+
+begin { compiler }
+   initscanner;
+   ginit;
+   inituniverse;
+   nextch;
+   getsym;
+   programme;
+99:
+   writeln(obj, '# p7: ', errors:1, ' errors')
+end;
+
+begin { p7 }
+   reset(src);
+   rewrite(obj);
+   compiler
+end.
