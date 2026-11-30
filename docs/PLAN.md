@@ -137,6 +137,7 @@ they must, the compiler saying by name which one a program outgrew.
   1982 had, under `(*$E+*)`.  Done 2026-11-30 (p7 `ae15a7c9`):
   `otherwise`; segments compiled apart (PASCC) and linked with a
   program; `external` and `fortran` directives, the latter calling
-  fort370 code in `tests/s370/fortcall`.  Still to come: COBOL
-  linkage, record files and explicit DD binding.  Turbo Pascal is out
+  fort370 code in `tests/s370/fortcall`; record files, a file of T
+  written FB with LRECL the size of T (`tests/s370/recfile`).  Still to
+  come: COBOL linkage and explicit DD binding.  Turbo Pascal is out
   of scope.

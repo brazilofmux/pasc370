@@ -131,9 +131,12 @@ initialization, which pasc370 does not do.
   output      SYSPRINT
   any other   a program parameter f is the DD F, its name in upper case
               cut to eight characters; the run needs //GO.F DD for it.
-              A text file reads and writes records, each a line; a
-              file of another type reads and writes its elements as
-              bytes.
+              A text file reads and writes records, each a line.  A
+              file of another type (a file of records) is written one
+              element a record, RECFM=FB with LRECL its element's
+              size, whatever the DD says, so that COBOL or a utility
+              reads it record for record; it is read back as the data
+              set's records run, its elements end to end.
   local files a file variable no program parameter names is temporary,
               kept in storage, and needs no DD
 

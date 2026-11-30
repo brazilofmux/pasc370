@@ -155,10 +155,14 @@ def main():
             open(os.path.join(out, name + '.rc'), 'w').write(err + '\n')
             print(name, err.split('\n')[0])
             continue
-        jobs.append((k, name, inp))
+        # NAME.dd beside a test: DD names that get a scratch data set
+        # each, printed after the program's own output
+        ddf = os.path.splitext(src)[0] + '.dd'
+        dds = open(ddf).read().split() if os.path.exists(ddf) else []
+        jobs.append((k, name, inp, [d.upper() for d in dds]))
     if not jobs: return 1
     jcl = JOBCARD
-    for k, name, inp in jobs:
+    for k, name, inp, dds in jobs:
         jcl += (f"//DEL{k}     EXEC PGM=IEFBR14\n"
                 f"//DD1      DD DSN=HERC01.PASC370.X{k},DISP=(MOD,DELETE),\n"
                 f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
@@ -180,7 +184,7 @@ def main():
                 f"RECEIVE INDATASET('HERC01.PASC370.X{k}') -\n"
                 f"  DATASET('HERC01.PASC370.L{k}') DIR(5) NOPROMPT\n"
                 f"/*\n")
-    for k, name, inp in jobs:
+    for k, name, inp, dds in jobs:
         jcl += (f"//GO{k}      EXEC PGM={name},REGION=8192K,COND=EVEN,TIME={os.environ.get('GOTIME', '(0,30)')}\n"
                 f"//STEPLIB  DD DSN=HERC01.PASC370.L{k},DISP=SHR\n"
                 f"//SYSPRINT DD DSN=&&OUT{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
@@ -197,6 +201,10 @@ def main():
             jcl += (f"//{dn:<8} DD DSN=&&D{k}X{i},DISP=(NEW,PASS),UNIT=SYSDA,\n"
                     f"//            SPACE=(CYL,(5,5)),\n"
                     f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n")
+        for i, dn in enumerate(dds):
+            jcl += (f"//{dn:<8} DD DSN=&&T{k}X{i},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                    f"//            SPACE=(CYL,(1,1)),\n"
+                    f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n")
         if inp:
             jcl += "//SYSIN    DD *\n"
             for line in open(inp).read().split('\n'):
@@ -204,7 +212,9 @@ def main():
             jcl += "/*\n"
         else:
             jcl += "//SYSIN    DD DUMMY\n"
-        steps = [('B', None, name), ('P', f'&&OUT{k}', name), ('E', None, name)]
+        steps = ([('B', None, name), ('P', f'&&OUT{k}', name)] +
+                 [('P', f'&&T{k}X{i}', name) for i in range(len(dds))] +
+                 [('E', None, name)])
         for i, dn in enumerate(ddout):
             steps += [('B', None, f'{name}.{dn}'), ('P', f'&&D{k}X{i}', ''), ('E', None, f'{name}.{dn}')]
         for si, (tag, dsn, mk) in enumerate(steps):
@@ -224,7 +234,7 @@ def main():
     run_deck(deck, joblist)
     text = open(joblist, 'rb').read().decode('latin-1')
     fails = 0
-    for k, name, inp in jobs:
+    for k, name, inp, dds in jobs:
         m = re.search(rf'{MARK} BEGIN {name} *\r?\n(.*?)\n?[^\n]*{MARK} END {name}', text, re.S)
         body = m.group(1) if m else ''
         # drop the printer's form feeds and carriage control remnants

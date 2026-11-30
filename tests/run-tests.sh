@@ -52,6 +52,9 @@ for src in "$T"/*/*.pas; do
         fi
         continue
     fi
+    if [ "$CLG" = 1 ] && [ -f "$d/$n.dd" ]; then
+        echo "skip $n: scratch DDs"; skip=$((skip + 1)); continue
+    fi
     if [ "$CLG" = 1 ] && [ -f "$d/$n.f" ]; then
         # the FORTRAN is compiled on the host; CLG has none
         echo "skip $n: FORTRAN"; skip=$((skip + 1)); continue

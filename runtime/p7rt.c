@@ -596,7 +596,17 @@ static void openf(p7file *f, int size, int text, int writing)
         for (i = 0; i < 8 && f->dd[i] != ' '; i++)
             name[3 + i] = f->dd[i];
         name[3 + i] = 0;
-        f->fp = fopen(name, writing ? (text ? "w" : "wb") : (text ? "r" : "rb"));
+        if (writing && !text && size > 0 && size <= 32760) {
+            /* a file of records: one element a record, FB of its size,
+               whatever the DD says, so that other programs (COBOL, a
+               utility) read what Pascal wrote record for record */
+            char mode[64];
+            int blk = size >= 6144 ? size : 6144 / size * size;
+            sprintf(mode, "wb,recfm=fb,lrecl=%d,blksize=%d", size, blk);
+            f->fp = fopen(name, mode);
+        } else
+            f->fp = fopen(name, writing ? (text ? "w" : "wb")
+                                        : (text ? "r" : "rb"));
         if (!f->fp)
             p7_err(16, 0);
     } else {
