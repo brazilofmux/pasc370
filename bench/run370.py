@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """run370.py -- compile Pascal programs on the host and run them on MVS.
 
-    bench/run370.py [--keep] [--out DIR] PROG.pas[:INPUT] ...
+    bench/run370.py [--out DIR] [--ddin NAME=FILE] [--ddout NAME] PROG.pas[:INPUT] ...
 
 Each program is compiled by out/pasc370, assembled by as370 and linked by
 cc370 with the run-time (out/rt, made by `make runtime`) into a load
@@ -12,6 +12,9 @@ from INPUT (or DUMMY) and SYSPRINT to a temporary data set, which a last
 step prints between marker lines.  Each program's output lands in
 DIR/NAME.out (default bench/out), the step's completion in DIR/NAME.rc
 ("cond N", "ABEND Sxxx"); the job's whole listing in DIR/job.out.
+--ddin NAME=FILE gives every GO step a DD NAME, FILE as instream data;
+--ddout NAME a DD NAME to a temporary data set (VB 255), printed after
+the run into DIR/PROG.NAME.
 
 The runner is tk5-run (or RUNNER): it submits a deck and returns its
 MSGCLASS=Z output.
@@ -101,9 +104,13 @@ def main():
     args = sys.argv[1:]
     out = os.path.join(ROOT, 'bench', 'out')
     progs = []
+    ddin = []
+    ddout = []
     while args:
         a = args.pop(0)
         if a == '--out': out = args.pop(0)
+        elif a == '--ddin': ddin.append(args.pop(0).split('=', 1))
+        elif a == '--ddout': ddout.append(args.pop(0).upper())
         else: progs.append(a)
     if not progs: sys.exit(__doc__)
     os.makedirs(out, exist_ok=True)
@@ -150,6 +157,15 @@ def main():
                 f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
                 f"//SYSTERM  DD SYSOUT=Z\n"
                 f"//SYSUDUMP DD DUMMY\n")
+        for dn, f in ddin:
+            jcl += f"//{dn.upper():<8} DD *\n"
+            for line in open(f).read().split('\n'):
+                jcl += card(line) + '\n'
+            jcl += "/*\n"
+        for i, dn in enumerate(ddout):
+            jcl += (f"//{dn:<8} DD DSN=&&D{k}X{i},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                    f"//            SPACE=(CYL,(5,5)),\n"
+                    f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n")
         if inp:
             jcl += "//SYSIN    DD *\n"
             for line in open(inp).read().split('\n'):
@@ -157,16 +173,20 @@ def main():
             jcl += "/*\n"
         else:
             jcl += "//SYSIN    DD DUMMY\n"
-        for tag, dsn in (('B', None), ('P', f'&&OUT{k}'), ('E', None)):
-            jcl += (f"//{tag}{k:<7} EXEC PGM=IEBGENER,COND=EVEN\n"
+        steps = [('B', None, name), ('P', f'&&OUT{k}', name), ('E', None, name)]
+        for i, dn in enumerate(ddout):
+            steps += [('B', None, f'{name}.{dn}'), ('P', f'&&D{k}X{i}', ''), ('E', None, f'{name}.{dn}')]
+        for si, (tag, dsn, mk) in enumerate(steps):
+            tag = tag + str(si)
+            jcl += (f"//{tag + 'J' + str(k):<8} EXEC PGM=IEBGENER,COND=EVEN\n"
                     f"//SYSPRINT DD DUMMY\n"
                     f"//SYSIN    DD DUMMY\n"
                     f"//SYSUT2   DD SYSOUT=Z\n")
             if dsn:
                 jcl += f"//SYSUT1   DD DSN={dsn},DISP=(OLD,DELETE)\n"
             else:
-                word = 'BEGIN' if tag == 'B' else 'END'
-                jcl += f"//SYSUT1   DD *\n{MARK} {word} {name}\n/*\n"
+                word = 'BEGIN' if tag[0] == 'B' else 'END'
+                jcl += f"//SYSUT1   DD *\n{MARK} {word} {mk}\n/*\n"
     deck = os.path.join(out, 'job.jcl')
     open(deck, 'w').write(jcl)
     joblist = os.path.join(out, 'job.out')
@@ -179,6 +199,11 @@ def main():
         # drop the printer's form feeds and carriage control remnants
         body = '\n'.join(l.rstrip('\r') for l in body.replace('\f', '').split('\n'))
         open(os.path.join(out, name + '.out'), 'w').write(body + '\n' if m and body else '')
+        for dn in ddout:
+            mm = re.search(rf'{MARK} BEGIN {name}\.{dn} *\r?\n(.*?)\n?[^\n]*{MARK} END {name}\.{dn}', text, re.S)
+            b = mm.group(1).replace('\f', '') if mm else ''
+            b = '\n'.join(l.rstrip('\r') for l in b.split('\n'))
+            open(os.path.join(out, name + '.' + dn), 'w').write(b + '\n' if b else '')
         cc = re.search(rf'IEF142I PASC370\s+GO{k}\s+-\s+STEP WAS EXECUTED - COND CODE (\d+)', text)
         ab = re.search(rf'PASC370\s+GO{k}\s+-\s+ABEND (\S+)', text) or \
              re.search(rf'IEF450I PASC370 GO{k} - ABEND (\S+)', text)

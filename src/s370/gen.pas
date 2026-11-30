@@ -534,7 +534,8 @@ end;
   vertical bar, X'6A' }
 procedure initebc;
 var
-   s: packed array [1..95] of char;
+   s1: packed array [1..48] of char;
+   s2: packed array [1..47] of char;
    code: array [1..95] of integer;
    c: char;
    i: integer;
@@ -545,7 +546,8 @@ var
       for k := 0 to n - 1 do code[from + k] := base + k
    end;
 begin
-   s := ' !"#$%&''()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
+   s1 := ' !"#$%&''()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO';
+   s2 := 'PQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
    code[1] := 64;  code[2] := 90;  code[3] := 127; code[4] := 123;
    code[5] := 91;  code[6] := 108; code[7] := 80;  code[8] := 125;
    code[9] := 77;  code[10] := 93; code[11] := 92; code[12] := 78;
@@ -559,7 +561,8 @@ begin
    run(66, 9, 129); run(75, 9, 145); run(84, 8, 162);
    code[92] := 192; code[93] := 106; code[94] := 208; code[95] := 161;
    for c := chr(0) to chr(255) do ebc[c] := ord(c);
-   for i := 1 to 95 do ebc[s[i]] := code[i]
+   for i := 1 to 48 do ebc[s1[i]] := code[i];
+   for i := 1 to 47 do ebc[s2[i]] := code[48 + i]
 end;
 
 function gchar(c: char): integer;
@@ -1277,7 +1280,8 @@ begin
             if lbuf[1] = '%' then nbr := nbr + 1;
             prevnob := lbuf[1] = '~'
          end else if llen > 1 then
-            if (lbuf[1] = 'L') and (lbuf[2] >= '0') and (lbuf[2] <= '9') then begin
+            if (lbuf[1] = 'L') and (lbuf[2] >= '0') and
+               (lbuf[2] <= '9') then begin
                k := 2;
                labset(lnum(k), nseg)
             end
@@ -1305,7 +1309,8 @@ begin
             if (t < 0) or (t = g) then
                writeln(obj, '         BC    ', m:1, ',L', n:1)
             else begin
-               if m <> 15 then writeln(obj, '         BC    ', 15 - m:1, ',*+22');
+               if m <> 15 then
+                  writeln(obj, '         BC    ', 15 - m:1, ',*+22');
                writeln(obj, '         L     15,=A(L', n:1, ')');
                write(obj, '         L     12,=A(');
                wsegsym(t);
@@ -1582,8 +1587,7 @@ end;
 { the end of a routine: its literals, and its size checked }
 procedure gendroutine;
 begin
-   wps('LTORG   ');
-   writeln(cod);
+   writeln(cod, '         LTORG');
    wps('DROP    ');
    writeln(cod, '12,11');
    gflush

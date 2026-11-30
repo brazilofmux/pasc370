@@ -17,7 +17,8 @@
    csavesz = 256;      { CSAVE's size }
 
    { storage the target decides; the front end lays out types with these }
-   scalarsize = 4;     { integer, boolean, char, enumeration, subrange, pointer }
+   scalarsize = 4;     { integer, boolean, char, enumeration, subrange,
+                         pointer }
    realsize = 8;       { real: hexadecimal floating point, long }
    setsize = 32;       { a set: 256 bits }
    filehdr = 80;       { a file variable's run-time state, before its buffer }
