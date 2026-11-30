@@ -113,7 +113,11 @@ through LKED's SYSIN, which PASCLG concatenates to the program's deck:
     /*
 
 FORTRAN routines go in the same way, their object decks from fort370
-or FORTRAN IV.  A routine called with fortran linkage gets R1 on a list
+or FORTRAN IV, and so do COBOL subprograms (cobc370, or ANS COBOL): a
+procedure declared fortran passes its arguments as CALL ... USING does,
+by address, and a COBOL record is a Pascal record of the same layout
+(PIC S9(8) COMP is integer, PIC X(n) a packed array of n chars).  A
+COBOL subprogram's RETURN-CODE (R15) is not seen.  A routine called with fortran linkage gets R1 on a list
 of addresses, the last marked X'80', and R13 on a save area whose word
 76 is the C stack (fort370's units carry it over); it returns an
 integer, boolean or char in R0, a real in FPR0.  Pascal's integer is

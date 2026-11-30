@@ -59,6 +59,10 @@ and Stanford Pascal gave an MVS shop of 1979-82.
   `function f(...): real; fortran;` calls FORTRAN (or assembler) by
   standard OS linkage, every argument by address, the result in R0 or
   FPR0, as FORTRAN IV and fort370 return it (`tests/s370/fortcall`).
+  A COBOL subprogram is called the same way (`tests/s370/cobcall`,
+  compiled by cobc370).
+- A `file of` records is written one element a record, FB with LRECL
+  the element's size, for COBOL and the utilities to read.
 
 ## Using it
 

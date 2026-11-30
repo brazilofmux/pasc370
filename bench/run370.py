@@ -32,6 +32,7 @@ def sh(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, text=True, **kw)
     return r
 
+COBC = os.environ.get('COBC', os.path.expanduser('~/cobc370/src/cobc370'))
 F77 = os.environ.get('F77', os.path.expanduser('~/fort370/out/f77'))
 
 def build(src, name, work):
@@ -81,6 +82,17 @@ def build(src, name, work):
         if r.returncode != 0:
             return 'assemble fortran: ' + r.stdout[-2000:] + r.stderr[-2000:]
         objs.append(name + '.f.o')
+    # COBOL beside it (NAME.cbl), compiled by cobc370
+    cbl = os.path.splitext(src)[0] + '.cbl'
+    if os.path.exists(cbl):
+        casm = os.path.join(work, name + '.cbl.asm')
+        r = sh([COBC, cbl, '-o', casm])
+        if r.returncode != 0:
+            return 'cobc370: ' + r.stdout[-2000:] + r.stderr[-2000:]
+        r = sh(['as370', '-o', os.path.join(work, name + '.cbl.o'), casm])
+        if r.returncode != 0:
+            return 'assemble cobol: ' + r.stdout[-2000:] + r.stderr[-2000:]
+        objs.append(name + '.cbl.o')
     rt = [os.path.join(ROOT, 'out', 'rt', f) for f in RT]
     r = sh(['cc370', '-o', name] + objs + rt +
            ['-Wl,--sparse-text', '-flinker-output=xmit'], cwd=work)

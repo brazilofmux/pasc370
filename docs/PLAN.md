@@ -139,5 +139,6 @@ they must, the compiler saying by name which one a program outgrew.
   program; `external` and `fortran` directives, the latter calling
   fort370 code in `tests/s370/fortcall`; record files, a file of T
   written FB with LRECL the size of T (`tests/s370/recfile`).  Still to
-  come: COBOL linkage and explicit DD binding.  Turbo Pascal is out
+  come: explicit DD binding.  COBOL subprograms are called with the
+  fortran directive (`tests/s370/cobcall`, a cobc370 subprogram).  Turbo Pascal is out
   of scope.

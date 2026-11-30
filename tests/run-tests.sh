@@ -55,9 +55,9 @@ for src in "$T"/*/*.pas; do
     if [ "$CLG" = 1 ] && [ -f "$d/$n.dd" ]; then
         echo "skip $n: scratch DDs"; skip=$((skip + 1)); continue
     fi
-    if [ "$CLG" = 1 ] && [ -f "$d/$n.f" ]; then
-        # the FORTRAN is compiled on the host; CLG has none
-        echo "skip $n: FORTRAN"; skip=$((skip + 1)); continue
+    if [ "$CLG" = 1 ] && { [ -f "$d/$n.f" ] || [ -f "$d/$n.cbl" ]; }; then
+        # the FORTRAN or COBOL is compiled on the host; CLG has none
+        echo "skip $n: FORTRAN or COBOL"; skip=$((skip + 1)); continue
     fi
     if [ "$CLG" = 1 ] && awk 'length($0) > 80 { f = 1 } END { exit !f }' "$src"; then
         # a card holds 80 columns: this source cannot go in by DD *
