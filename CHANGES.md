@@ -33,7 +33,11 @@ pinned so that the SHA256s in the notes reproduce.
   constructors and destructors, `new` and `dispose` with them,
   `TypeOf`; and conditional compilation.  A virtual-method table is
   data, an ENTRY name when a unit exports the type.
-- The front end at p7 e1e36244.
+- `asm` blocks and `assembler` routines (T7), in IFOX00's syntax: a
+  local is `D(10)`, a program static `D(13)`, `r1`..`r15` registers,
+  an `@name` the block's own label; the block stays in one code
+  segment (`tests/tp/tpasm370`).
+- The front end at p7 2253c952.
 
 ## 2026-11-30
 

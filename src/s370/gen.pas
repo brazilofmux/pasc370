@@ -4037,6 +4037,235 @@ begin
    x.pk := false
 end;
 
+{ ----------------------------------------------- Turbo's asm blocks
+
+  An asm block's lines are IFOX00's: an instruction a line or a ';'
+  apart, its mnemonic first, its operands after a blank and without
+  any, an @name at its start a label of the block's own.  They are put
+  in IFOX00's columns, in upper case (but within quotes), r1 .. r15
+  made 1 .. 15, and the front end's Pascal names made what IFOX00
+  takes: a variable of the routine's own frame D(10), a program's
+  static D(13), a routine its label, a constant its value.  The block
+  stays in one of its routine's segments, its branches within reach of
+  R12. }
+
+{ a block begins: its number }
+function gasmbegin: integer;
+begin
+   asmblk := gnewlabel;
+   asmlen := 0;
+   asmop := 0;
+   asmlablen := 0;
+   asmfield := 0;
+   asmlines := 0;
+   asmnlab := 0;
+   gasmbegin := asmblk
+end;
+
+procedure asmput(c: char);
+begin
+   if asmlen < lmax - 20 then begin
+      asmlen := asmlen + 1;
+      asmbuf[asmlen] := c
+   end
+end;
+
+procedure asmputn(v: integer);
+var
+   d: packed array [1..12] of char;
+   k, n: integer;
+   neg: boolean;
+begin
+   neg := v < 0;
+   if neg then v := -v;
+   n := 0;
+   repeat
+      n := n + 1;
+      d[n] := chr(ord('0') + v mod 10);
+      v := v div 10
+   until v = 0;
+   if neg then asmput('-');
+   for k := n downto 1 do asmput(d[k])
+end;
+
+{ a blank between an instruction's words: the one after the mnemonic
+  begins the operands; IFOX00's operands have none }
+procedure gasmspace;
+begin
+   if asmfield = 1 then asmfield := 2
+end;
+
+procedure gasmchar(c: char);
+begin
+   if asmfield = 0 then begin
+      if (c = ':') and (asmlablen > 0) then c := ' '
+      else begin
+         asmfield := 1;
+         asmop := 0
+      end
+   end;
+   if c <> ' ' then begin
+      if asmfield = 1 then asmop := asmop + 1;
+      asmput(c)
+   end
+end;
+
+{ the end of an instruction: its line, in IFOX00's columns, counted as
+  six bytes for the segment's reach }
+procedure gasmeol;
+var
+   k, n: integer;
+   q: boolean;
+   c: char;
+begin
+   if (asmlen > 0) or (asmlablen > 0) then begin
+      { r1 .. r15 are registers, upper case but within quotes }
+      q := false;
+      n := 0;
+      k := 1;
+      while k <= asmlen do begin
+         c := asmbuf[k];
+         if c = '''' then q := not q;
+         if not q and ((c = 'r') or (c = 'R')) and (k < asmlen) and
+            ((k = 1) or (k = asmop + 1) or
+             not (asmbuf[k - 1] in ['A'..'I', 'J'..'R',
+              'S'..'Z', 'a'..'i', 'j'..'r', 's'..'z', '0'..'9', '@',
+              '#', '$'])) then
+            if asmbuf[k + 1] in ['0'..'9'] then begin
+               k := k + 1;
+               c := asmbuf[k]
+            end;
+         if not q then c := upc(c);
+         n := n + 1;
+         asmbuf[n] := c;
+         k := k + 1
+      end;
+      asmlen := n;
+      if asmlines = 0 then write(cod, '!') else write(cod, '~');
+      write(cod, pc:1, ' ');
+      for k := 1 to asmlablen do write(cod, asmlab[k]);
+      write(cod, ' ': 9 - asmlablen);
+      if asmlen = 0 then writeln(cod, 'DS    0H')
+      else begin
+         for k := 1 to asmop do write(cod, asmbuf[k]);
+         if asmop < 6 then write(cod, ' ': 6 - asmop)
+         else write(cod, ' ');
+         for k := asmop + 1 to asmlen do write(cod, asmbuf[k]);
+         writeln(cod)
+      end;
+      pc := pc + 6;
+      asmlines := asmlines + 1
+   end;
+   asmlen := 0;
+   asmop := 0;
+   asmlablen := 0;
+   asmfield := 0
+end;
+
+{ a variable's place: lev 0 a static one, else the routine's own
+  frame, plus off }
+procedure gasmmem(lev, adr, off: integer);
+var
+   d: integer;
+begin
+   if asmfield = 0 then asmfield := 1;
+   d := -1;
+   if lev = 0 then begin
+      if (adr >= gbase) and (adr < sbase) and not separate then
+         d := adr - gbase + off
+   end else
+      d := bias + adr + off;
+   if (d < 0) or (d > 4095) then
+      error(107)
+   else begin
+      asmputn(d);
+      asmput('(');
+      if lev = 0 then asmputn(13) else asmputn(10);
+      asmput(')')
+   end
+end;
+
+{ a routine: its entry's name }
+procedure gasmproc(s: integer);
+var
+   k, n: integer;
+begin
+   if asmfield = 0 then asmfield := 1;
+   if syms[s].ext = 1 then begin
+      { its external name, as wextname writes it, into the line }
+      n := extnlen(s);
+      if syms[s].unit = 0 then
+         for k := 0 to n - 1 do
+            asmput(upc(pool[syms[s].name + k]))
+      else begin
+         asmput('@');
+         for k := 0 to n - 5 do
+            asmput(upc(parpool[uname[syms[s].unit] + k]));
+         asmputn(syms[s].uord div 100 mod 10);
+         asmputn(syms[s].uord div 10 mod 10);
+         asmputn(syms[s].uord mod 10)
+      end
+   end else begin
+      asmput('P');
+      asmputn(syms[s].adr)
+   end
+end;
+
+procedure gasmnum(v: integer);
+begin
+   if asmfield = 0 then asmfield := 1;
+   asmputn(v)
+end;
+
+{ block b's own label @name, the name in idbuf: J and a number of its
+  own; at an instruction's start it is defined there }
+procedure gasmlabel(b: integer);
+var
+   k, j, n: integer;
+   same: boolean;
+begin
+   n := 0;
+   for k := 1 to asmnlab do
+      if asmll[k] = idlen then begin
+         same := true;
+         for j := 1 to idlen do
+            if asmnm[k][j] <> idbuf[j] then same := false;
+         if same then n := k
+      end;
+   if n = 0 then begin
+      if asmnlab = 64 then error(107)
+      else begin
+         asmnlab := asmnlab + 1;
+         n := asmnlab;
+         asmnm[n] := idbuf;
+         asmll[n] := idlen;
+         asmnum[n] := gnewlabel
+      end
+   end;
+   if n > 0 then
+      if (asmfield = 0) and (asmlen = 0) and (asmlablen = 0) then begin
+         asmlab[1] := 'J';
+         asmlablen := 1;
+         j := asmnum[n];
+         k := 1;
+         while k <= j div 10 do k := k * 10;
+         while k > 0 do begin
+            asmlablen := asmlablen + 1;
+            asmlab[asmlablen] := chr(ord('0') + j div k mod 10);
+            k := k div 10
+         end
+      end else begin
+         if asmfield = 0 then asmfield := 1;
+         asmput('J');
+         asmputn(asmnum[n])
+      end
+end;
+
+procedure gasmend;
+begin
+   gasmeol
+end;
+
 { ---------------------------------------------------- Turbo's objects }
 
 { object type t's virtual-method table: its label, or a unit's export }

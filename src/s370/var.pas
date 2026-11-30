@@ -60,4 +60,14 @@
    rsize: integer;     { Turbo's RandSeed's bytes, or 0 }
    discard: boolean;   { a used unit's typed constant: not written }
    quiet: boolean;     { gquietdata: the next data is such a one }
+   asmblk: integer;    { an asm block: its number }
+   asmbuf: packed array [1..lmax] of char; { its instruction so far }
+   asmlen, asmop: integer;  { its length, its mnemonic's }
+   asmlab: packed array [1..9] of char;   { its label, J<n> }
+   asmlablen: integer;
+   asmfield: integer;  { 0 start, 1 mnemonic, 2 operands }
+   asmlines: integer;  { the block's lines written }
+   asmnlab: integer;   { the block's @names }
+   asmnm: array [1..64] of idname;
+   asmll, asmnum: array [1..64] of integer;
    llen: integer;
