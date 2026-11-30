@@ -92,33 +92,18 @@ end;
 { an instruction: the operation in column 10, operands from 16 }
 { a pseudo-operation: no instruction, never the start of a segment }
 procedure wps(o: opname);
-var
-   i, n: integer;
 begin
-   write(cod, '         ');
-   n := 0;
-   for i := 1 to 8 do
-      if o[i] <> ' ' then n := i;
-   for i := 1 to n do write(cod, o[i]);
-   for i := n + 1 to 6 do write(cod, ' ')
+   write(cod, '         ', o: 6)
 end;
 
 { an instruction.  Held in cod, its line begins with its offset in the
   routine, pc, for gflush to place segments by: '!pc ', or '~pc ' when
   the next instruction must stay in its segment (a branch to *+n) }
 procedure wop(o: opname);
-var
-   i, n: integer;
 begin
    if nobrk then write(cod, '~') else write(cod, '!');
    nobrk := false;
-   write(cod, pc:1, ' ');
-   write(cod, '         ');
-   n := 0;
-   for i := 1 to 8 do
-      if o[i] <> ' ' then n := i;
-   for i := 1 to n do write(cod, o[i]);
-   for i := n + 1 to 6 do write(cod, ' ')
+   write(cod, pc:1, ' ', '         ', o: 6)
 end;
 
 procedure wlab(n: integer);
@@ -1255,19 +1240,36 @@ begin
    writeln(obj, '         LA    11,2048(,11)')
 end;
 
+{ lbuf[k..llen] to obj, as a line, with one write: a string written in
+  a narrower field gives its first characters (ISO 7185 6.9.3.6) }
+procedure wrest(k: integer);
+var
+   i: integer;
+begin
+   if k <= llen then begin
+      if k > 1 then
+         for i := k to llen do lbuf[i - k + 1] := lbuf[i];
+      write(obj, lbuf: llen - k + 1)
+   end;
+   writeln(obj)
+end;
+
 procedure gflush;
 var
-   k, p, m, n, g, t, nseg, segpc, nbr, i: integer;
+   k, p, m, n, g, t, nseg, segpc, nbr: integer;
    prevnob, isinst: boolean;
 begin
    rserial := rserial + 1;
    nseg := 0;
    segsym[0] := 0;
-   { the segments, and the segment of each label }
+   { the segments, and the segment of each label: none, when the
+     routine fits its two code bases }
    reset(cod);
    segpc := 0;
    nbr := 0;
    prevnob := false;
+   if pc + 64 <= seglimit then
+      while not eof(cod) do readln(cod);
    while not eof(cod) do begin
       getline;
       if llen > 0 then begin
@@ -1329,10 +1331,8 @@ begin
                writeln(obj, '         LA    11,2048(,11)');
                writeln(obj, '         BCR   15,15')
             end
-         end else begin
-            for i := k to llen do write(obj, lbuf[i]);
-            writeln(obj)
-         end
+         end else
+            wrest(k)
       end else if (llen > 2) and (lbuf[1] = '*') and
                   (lbuf[2] = '@') then begin
          { a statement label: B<n>, the base of its segment, for a goto
@@ -1344,10 +1344,8 @@ begin
          write(obj, 'B', n:1, ' ': 8 - ndigits(n), 'EQU   ');
          wsegsym(t);
          writeln(obj)
-      end else begin
-         for i := 1 to llen do write(obj, lbuf[i]);
-         writeln(obj)
-      end
+      end else
+         wrest(1)
    end;
    rewrite(cod)
 end;
