@@ -150,7 +150,7 @@ def main():
                 f"  DATASET('HERC01.PASC370.L{k}') DIR(5) NOPROMPT\n"
                 f"/*\n")
     for k, name, inp in jobs:
-        jcl += (f"//GO{k}      EXEC PGM={name},REGION=8192K,COND=EVEN,TIME=(0,30)\n"
+        jcl += (f"//GO{k}      EXEC PGM={name},REGION=8192K,COND=EVEN,TIME={os.environ.get('GOTIME', '(0,30)')}\n"
                 f"//STEPLIB  DD DSN=HERC01.PASC370.L{k},DISP=SHR\n"
                 f"//SYSPRINT DD DSN=&&OUT{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
                 f"//            SPACE=(TRK,(10,10)),\n"
