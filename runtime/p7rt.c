@@ -1296,6 +1296,14 @@ int p7_mavl(void)
     return n > 0 ? (int)n : 0;
 }
 
+/* Turbo's object assignment: n bytes, all but the target's link to its
+   virtual-method table at off, which stays as it was */
+void p7_ocopy(unsigned char *d, const unsigned char *s, int n, int off)
+{
+    memmove(d, s, (size_t)off);
+    memmove(d + off + 4, s + off + 4, (size_t)(n - off - 4));
+}
+
 void p7_srng(unsigned char *s, int lo, int hi, int line)
 {
     int v;

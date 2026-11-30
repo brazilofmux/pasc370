@@ -29,7 +29,11 @@ pinned so that the SHA256s in the notes reproduce.
   casts, `absolute`, procedural variables called through, `GetMem`,
   `FreeMem`, `Mark`, `Release`, `MemAvail`, `Move`, `FillChar`.  Mark
   and Release are the heap's own pointer: it grows up from one end.
-- The front end at p7 372d54de.
+- Turbo Pascal 5.5's objects (T6): inheritance, virtual methods,
+  constructors and destructors, `new` and `dispose` with them,
+  `TypeOf`; and conditional compilation.  A virtual-method table is
+  data, an ENTRY name when a unit exports the type.
+- The front end at p7 e1e36244.
 
 ## 2026-11-30
 

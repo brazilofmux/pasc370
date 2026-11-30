@@ -77,7 +77,11 @@ begin
    if u = 0 then begin
       n := syms[s].len;
       if n > extlen then n := extlen;
-      for k := 0 to n - 1 do write(cod, upc(pool[syms[s].name + k]))
+      for k := 0 to n - 1 do begin
+         c := upc(pool[syms[s].name + k]);
+         if c = '.' then c := '#';   { a method's: type.method }
+         write(cod, c)
+      end
    end else begin
       write(cod, '@');
       n := ulen[u];
@@ -4031,6 +4035,158 @@ begin
    rr('LR      ', x.r, 15);
    x.mode := mreg;
    x.pk := false
+end;
+
+{ ---------------------------------------------------- Turbo's objects }
+
+{ object type t's virtual-method table: its label, or a unit's export }
+procedure wvmt(t: integer);
+begin
+   if typs[t].vmtsym <> 0 then wextname(typs[t].vmtsym)
+   else write(cod, 'G', typs[t].vmtlab:1)
+end;
+
+{ register r := the address of type t's virtual-method table }
+procedure vmtaddr(r, t: integer);
+begin
+   wop('L       ');
+   write(cod, r:1, ',=');
+   if typs[t].vmtsym <> 0 then write(cod, 'V(') else write(cod, 'A(');
+   wvmt(t);
+   writeln(cod, ')');
+   pc := pc + 8
+end;
+
+{ object type t's virtual-method table, as data: its instances' size and
+  the size negated (as TP's has them), then each virtual method's entry
+  address, slot k at 8 + 4(k - 1) }
+procedure gvmtbegin(t: integer);
+begin
+   if not quiet then begin
+      wsect(ndata);
+      if typs[t].vmtsym <> 0 then begin
+         write(cod, '         ENTRY ');
+         wvmt(t);
+         writeln(cod)
+      end;
+      wvmt(t);
+      writeln(cod, ' DS    0F');
+      writeln(cod, '         DC    F''', typs[t].size:1, ''',F''',
+              -typs[t].size:1, '''')
+   end
+end;
+
+procedure gvmtslot(s: integer);
+begin
+   if not quiet then begin
+      write(cod, '         DC    ');
+      if syms[s].ext = 1 then write(cod, 'V(') else write(cod, 'A(');
+      if syms[s].ext = 1 then wextname(s)
+      else write(cod, 'P', syms[s].adr:1);
+      writeln(cod, ')')
+   end
+end;
+
+procedure gvmtend;
+begin
+   if not quiet then wsect(ncode)
+end;
+
+{ a method call's Self: the instance's address, from temporary ts, in
+  the next slot }
+procedure gselfarg(var ts: item);
+var
+   r: integer;
+begin
+   r := getreg;
+   rx('L       ', r, depth - ts.adr, 0, 9)
+end;
+
+{ vt := the entry address in slot k of the table whose link is at off
+  in the instance whose address temporary ts holds (a virtual call) }
+procedure gvirt(var ts, vt: item; off, k: integer);
+var
+   r: integer;
+begin
+   r := getreg;
+   rx('L       ', r, depth - ts.adr, 0, 9);
+   rx('L       ', r, off, 0, r);
+   rx('L       ', r, 8 + 4 * (k - 1), 0, r);
+   gtempn(vt, 4);
+   rx('ST      ', r, depth - vt.adr, 0, 9);
+   freereg(r)
+end;
+
+{ the instance whose address temporary ts holds is a t: its link set
+  to t's table, as a constructor's caller does }
+procedure gsetvmt(var ts: item; off, t: integer);
+var
+   r, v: integer;
+begin
+   r := getreg;
+   v := getreg;
+   rx('L       ', r, depth - ts.adr, 0, 9);
+   vmtaddr(v, t);
+   rx('ST      ', v, off, 0, r);
+   freereg(v);
+   freereg(r)
+end;
+
+{ x := TypeOf: t's table's address (byvar false), or the link at off in
+  instance x }
+procedure gtypeof(var x: item; t, off: integer; byvar: boolean);
+begin
+   if byvar then begin
+      gaddr(x);
+      rx('L       ', x.r, off, 0, x.r)
+   end else begin
+      x.r := getreg;
+      vmtaddr(x.r, t)
+   end;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ x := y, objects of n bytes: all but x's link to its table at off,
+  which TP's assignment leaves as it was }
+procedure gobjcopy(var x, y: item; n, off: integer);
+begin
+   pargadr(0, x);
+   pargadr(1, y);
+   pargimm(2, n);
+   pargimm(3, off);
+   gcallrt('p7_ocopy');
+   gfree(y);
+   gfree(x)
+end;
+
+{ x := the word temporary ts holds, in a register }
+procedure gtempload(var ts, x: item);
+begin
+   x.r := getreg;
+   rx('L       ', x.r, depth - ts.adr, 0, 9);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ x := a new block of n bytes, its address in a register }
+procedure gnewptr(var x: item; n: integer);
+begin
+   pargimm(0, n);
+   gcallrt('p7_new  ');
+   x.r := getreg;
+   rr('LR      ', x.r, 15);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ Dispose of the block whose address temporary ts holds }
+procedure gdisptemp(var ts: item);
+begin
+   rx('L       ', 15, depth - ts.adr, 0, 9);
+   parg(0, 15);
+   pargimm(1, symline);
+   gcallrt('p7_disp ')
 end;
 
 { Turbo's ParamCount: the words of the step's PARM }

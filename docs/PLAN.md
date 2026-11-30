@@ -157,7 +157,8 @@ they must, the compiler saying by name which one a program outgrew.
   `reset(f, 'NAME')`, Pascal/VS's form (`tests/s370/ddname`).
 - **Turbo Pascal** (beyond the era, by the user's choice: one front end
   for SLOW-32 and MVS): p7's Turbo mode, `{$MODE TURBO}`, through its
-  T3 (integers, the everyday language, strings, files).  On S/370: loads and
+  T6 (integers, the everyday language, strings, files, units,
+  pointers and procedural types, objects).  On S/370: loads and
   stores as wide as the type, a narrow value parameter at its word's
   low-order end, typed constants highest byte first, Turbo's real
   format rounded on hexadecimal floating point, and its run-time
