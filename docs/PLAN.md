@@ -155,6 +155,13 @@ they must, the compiler saying by name which one a program outgrew.
   written FB with LRECL the size of T (`tests/s370/recfile`).  Still to
   come: nothing of P7's list; explicit DD binding is
   `reset(f, 'NAME')`, Pascal/VS's form (`tests/s370/ddname`).
+- **The machine's own units** (to come).  Turbo Pascal's language on
+  a mainframe, not a PC: the Dos unit here is a bridge for programs
+  written for DOS, mapped onto data sets.  The units MVS programmers
+  would write for themselves are an OS unit's: the job and user (job
+  name, user id, PARM, the return code), data sets (catalog search,
+  allocation by name, attributes, PDS members), the console (WTO),
+  SYSOUT; much of it libc370 has already.
 - **Turbo Pascal** (beyond the era, by the user's choice: one front end
   for SLOW-32 and MVS): p7's Turbo mode, `{$MODE TURBO}`, through its
   T6 (integers, the everyday language, strings, files, units,
