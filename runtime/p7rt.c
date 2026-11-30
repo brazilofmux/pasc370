@@ -37,6 +37,7 @@
 #include "p7dtoa.h"
 #include "mvs/recovery.h"
 #include "mvs/racf.h"
+#include "mvs/dslist.h"
 
 typedef struct p7file {
     FILE *fp;
@@ -88,6 +89,31 @@ static int ioerr(int iso, int tp, int line)
 /* a pending Turbo I/O error: the operation is not done */
 #define PENDING (turbo && inoutres)
 
+/* Turbo's System variables the run-time keeps: FileMode (how reset
+   opens a typed or untyped file), ExitProc (the exit procedures'
+   chain), ExitCode and ErrorAddr (what they are told).  The generator
+   reaches them by these names (gcvar) */
+unsigned char p7_filemode __asm__("P7FMODE") = 2;
+void *p7_exitproc __asm__("P7EXPROC") = 0;
+short p7_exitcode __asm__("P7EXCODE") = 0;
+void *p7_erroraddr __asm__("P7ERADDR") = 0;
+
+/* a parameterless Pascal routine called from C: p7stub.asm's P7CALLP
+   gives it CSAVE and the Pascal stack the last call into C left */
+extern void p7callp(void *proc, int *csave) __asm__("P7CALLP");
+static int *p7_csave;
+
+/* the exit procedures, each taken off the chain before it is called,
+   so that one may put the next back */
+static void exitprocs(void)
+{
+    while (p7_exitproc) {
+        void *p = p7_exitproc;
+        p7_exitproc = 0;
+        p7callp(p, p7_csave);
+    }
+}
+
 void p7_err(int code, int line);
 static void memput(struct p7file *f, const char *s, int n);
 static void lout(struct p7file *f, int nl);
@@ -122,7 +148,6 @@ static void hfree(void *p);
 #define GUARD 1024
 #define NCLASS 128              /* blocks to 1K have a free list each */
 static char *heap_hp, *heap_lo;
-static int *p7_csave;
 static unsigned *freel[NCLASS + 1];  /* by 8-byte size; [0]: larger */
 
 #define BIAS 3072
@@ -353,6 +378,8 @@ static int p7_abend(SDWA *sdwa, void *udata)
 
 void p7_done(void)
 {
+    if (turbo)
+        exitprocs();
     estae(ESTAE_DELETE, 0, 0);
     while (nopen > 0)
         p7_fcls(open_files[0]);
@@ -606,8 +633,30 @@ void p7_mode(int m)
 /* Turbo's halt: the files closed, the program ended with return code c */
 void p7_halt(int code)
 {
+    p7_exitcode = (short)code;
+    p7_erroraddr = 0;
     p7_done();
-    exit(code);
+    exit(p7_exitcode);
+}
+
+/* a Turbo run-time error: the exit procedures told of it (ExitCode and
+   ErrorAddr), which may clear ErrorAddr to say it has been dealt with;
+   then the message, on output, and the return code */
+static void tpfail(int code, int line)
+{
+    if (p7_out)
+        lout(p7_out, 0);
+    p7_exitcode = (short)code;
+    p7_erroraddr = (void *)(line ? line : 1);
+    exitprocs();
+    if (p7_erroraddr) {
+        char m[64];
+        int k = sprintf(m, "Runtime error %03d at line %d.", code, line);
+        p7_wrs(m, k, k, p7_out);
+        p7_wln(p7_out);
+    }
+    p7_done();
+    exit(p7_exitcode);
 }
 
 /* Turbo Pascal 5.5's generator, held to its own sequences: RandSeed :=
@@ -1140,12 +1189,7 @@ void p7_err(int code, int line)
         && tpcode[code]) {
         /* Turbo's message, on output, with the line for its address;
            the step's return code is Turbo's number */
-        char m[64];
-        int k = sprintf(m, "Runtime error %03d at line %d.", tpcode[code], line);
-        p7_wrs(m, k, k, p7_out);
-        p7_wln(p7_out);
-        p7_done();
-        exit(tpcode[code]);
+        tpfail(tpcode[code], line);
     }
     fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
             code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
@@ -1502,6 +1546,22 @@ static int mvsname(const char *s, char *out)
         k--;
     if (k == 0)
         return 1;
+    /* DOS's devices: CON the console; PRN and LPT1-3 the printer, a
+       SYSOUT data set (libc370's '*') */
+    if (k <= 4) {
+        char d[5];
+        for (n = 0; n < k; n++)
+            d[n] = (char)toupper((unsigned char)s[n]);
+        d[k] = 0;
+        if (strcmp(d, "CON") == 0)
+            return 1;
+        if (strcmp(d, "PRN") == 0 || strcmp(d, "LPT1") == 0 ||
+            strcmp(d, "LPT2") == 0 || strcmp(d, "LPT3") == 0) {
+            strcpy(out, "*");
+            return 0;
+        }
+        n = 0;
+    }
     if (k > 3 && toupper((unsigned char)s[0]) == 'D' &&
         toupper((unsigned char)s[1]) == 'D' && s[2] == ':') {
         memcpy(out, "dd:", 3);
@@ -1564,7 +1624,7 @@ static void openf(p7file *f, int size, int text, int writing)
                 f->fp = writing ? stdout : stdin;
                 goto opened;
             }
-            if (strncmp(name, "dd:", 3) != 0) {
+            if (strncmp(name, "dd:", 3) != 0 && strcmp(name, "*") != 0) {
                 /* a data set by its name: quoted, so that no prefix is
                    put on it again */
                 memmove(name + 1, name, strlen(name) + 1);
@@ -1577,8 +1637,8 @@ static void openf(p7file *f, int size, int text, int writing)
                 name[3 + i] = f->dd[i];
             name[3 + i] = 0;
         }
-        if (both && !writing)
-            f->fp = fopen(name, "r+b");
+        if (both && !writing)       /* FileMode 0: reset reads only */
+            f->fp = fopen(name, p7_filemode == 0 ? "rb" : "r+b");
         else if (writing == 1 && !text && size > 0 && size <= 32760) {
             /* a file of records: one element a record, FB of its size,
                whatever the DD says, so that other programs (COBOL, a
@@ -1633,15 +1693,214 @@ int p7_iores(void)
 void p7_iochk(int line)
 {
     if (inoutres) {
-        int r = inoutres, k;
-        char m[64];
+        int r = inoutres;
         inoutres = 0;
-        k = sprintf(m, "Runtime error %03d at line %d.", r, line);
-        p7_wrs(m, k, k, p7_out);
-        p7_wln(p7_out);
-        p7_done();
-        exit(r);
+        tpfail(r, line);
     }
+}
+
+
+/* ChDir, MkDir, RmDir: MVS has no directories (IOResult 3, no such
+   path; 5, refused); GetDir gives the user's prefix, the nearest thing
+   to a current directory that names data sets */
+void p7_chdir(const tstr *s, int line)
+{
+    (void)s;
+    if (!PENDING)
+        ioerr(16, 3, line);
+}
+
+void p7_mkdir(const tstr *s, int line)
+{
+    (void)s;
+    if (!PENDING)
+        ioerr(16, 5, line);
+}
+
+void p7_rmdir(const tstr *s, int line)
+{
+    (void)s;
+    if (!PENDING)
+        ioerr(16, 5, line);
+}
+
+void p7_gdir(int drive, tstr *s, int max)
+{
+    const char *u = userid();
+    (void)drive;
+    tostr(s, max, u, (int)strlen(u), 0);
+}
+
+
+/* The Dos unit's file routines, on data sets: FindFirst and FindNext
+   search the catalog, a pattern like 'X*.DAT' standing for the data
+   sets HERC01.X*.DAT (the user's prefix, as assign has it; a quoted
+   pattern as it stands).  Every data set is an archive file ($20); its
+   time is its creation date; its size is not kept (0).  A SearchRec is
+   21 bytes of fill (here the search, a word, and the next entry's
+   place, a word), the attribute byte, the time and size, the name. */
+#define NSRCH 8
+static DSLIST **srch[NSRCH];
+
+/* into SearchRec s, the entry at k of search h, or the search's end */
+static int srnext(unsigned char *s, int h)
+{
+    int k;
+    DSLIST *d;
+    const char *u, *n;
+    size_t len;
+    memcpy(&k, s + 4, 4);
+    if (h < 0 || h >= NSRCH || !srch[h] || !srch[h][k]) {
+        if (h >= 0 && h < NSRCH && srch[h]) {
+            __freeds(&srch[h]);
+            srch[h] = 0;
+        }
+        return 18;
+    }
+    d = srch[h][k];
+    k++;
+    memcpy(s + 4, &k, 4);
+    s[21] = 0x20;
+    {
+        int t = d->cryear >= 1980 ? (d->cryear - 1980) << 25 |
+                d->crmon << 21 | d->crday << 16 : 0;
+        memcpy(s + 22, &t, 4);
+    }
+    memset(s + 26, 0, 4);
+    /* the name, without the user's prefix */
+    n = d->dsn;
+    u = userid();
+    len = strlen(u);
+    if (len && strncmp(n, u, len) == 0 && n[len] == '.')
+        n += len + 1;
+    len = strlen(n);
+    while (len > 0 && n[len - 1] == ' ')
+        len--;
+    if (len > 12)
+        len = 12;
+    s[30] = (unsigned char)len;
+    memcpy(s + 31, n, len);
+    return 0;
+}
+
+int p7_dfind1(const tstr *path, int attr, unsigned char *s) __asm__("P7DFIND1");
+int p7_dfind1(const tstr *path, int attr, unsigned char *s)
+{
+    char t[256], name[64], level[64];
+    int h, k = 0;
+    char *dot;
+    (void)attr;
+    memcpy(t, path + 1, path[0]);
+    t[path[0]] = 0;
+    if (mvsname(t, name) || strncmp(name, "dd:", 3) == 0)
+        return 3;
+    for (h = 0; h < NSRCH && srch[h]; h++)
+        ;
+    if (h == NSRCH)
+        return 4;                   /* too many searches at once */
+    strcpy(level, name);
+    dot = strchr(level, '.');
+    if (dot)
+        *dot = 0;
+    srch[h] = __listds(level, "NONVSAM VOLUME", name);
+    if (!srch[h])
+        return 18;
+    memcpy(s, &h, 4);
+    memcpy(s + 4, &k, 4);
+    return srnext(s, h);
+}
+
+int p7_dfind2(unsigned char *s) __asm__("P7DFIND2");
+int p7_dfind2(unsigned char *s)
+{
+    int h;
+    memcpy(&h, s, 4);
+    return srnext(s, h);
+}
+
+/* the data set file f is assigned to can be opened: 1 */
+static int dsexists(const char *name)
+{
+    char q[64];
+    FILE *fp;
+    if (strncmp(name, "dd:", 3) == 0)
+        fp = fopen(name, "r");
+    else {
+        sprintf(q, "'%s'", name);
+        fp = fopen(q, "r");
+    }
+    if (!fp)
+        return 0;
+    fclose(fp);
+    return 1;
+}
+
+int p7_dgfatr(p7file *f, unsigned short *a) __asm__("P7DGFATR");
+int p7_dgfatr(p7file *f, unsigned short *a)
+{
+    char name[64];
+    const char *tn = tname(f);
+    if (!tn || mvsname(tn, name) || !dsexists(name))
+        return 2;
+    *a = 0x20;
+    return 0;
+}
+
+/* a data set has no attributes to set */
+int p7_dsfatr(p7file *f, int attr) __asm__("P7DSFATR");
+int p7_dsfatr(p7file *f, int attr)
+{
+    char name[64];
+    const char *tn = tname(f);
+    (void)attr;
+    if (!tn || mvsname(tn, name) || !dsexists(name))
+        return 2;
+    return 0;
+}
+
+int p7_dgftim(p7file *f, int *t) __asm__("P7DGFTIM");
+int p7_dgftim(p7file *f, int *t)
+{
+    char name[64], level[64], *dot;
+    const char *tn = tname(f);
+    DSLIST **l;
+    if (!tn || mvsname(tn, name) || strncmp(name, "dd:", 3) == 0)
+        return 6;
+    strcpy(level, name);
+    dot = strchr(level, '.');
+    if (dot)
+        *dot = 0;
+    l = __listds(level, "NONVSAM VOLUME", name);
+    if (!l || !l[0]) {
+        if (l)
+            __freeds(&l);
+        return 6;
+    }
+    *t = l[0]->cryear >= 1980 ? (l[0]->cryear - 1980) << 25 |
+         l[0]->crmon << 21 | l[0]->crday << 16 : 0;
+    __freeds(&l);
+    return 0;
+}
+
+int p7_dexist(const tstr *path) __asm__("P7DEXIST");
+int p7_dexist(const tstr *path)
+{
+    char t[256], name[64];
+    memcpy(t, path + 1, path[0]);
+    t[path[0]] = 0;
+    return !mvsname(t, name) && dsexists(name);
+}
+
+/* FExpand: the data set's whole name */
+void p7_dfexp(const tstr *path, tstr *res) __asm__("P7DFEXP");
+void p7_dfexp(const tstr *path, tstr *res)
+{
+    char t[256], name[64];
+    memcpy(t, path + 1, path[0]);
+    t[path[0]] = 0;
+    if (mvsname(t, name))
+        name[0] = 0;
+    tostr(res, 79, name, (int)strlen(name), 0);
 }
 
 void p7_apnd(p7file *f)

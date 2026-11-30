@@ -23,7 +23,7 @@ import os, re, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER = os.environ.get('RUNNER', 'tk5-run')
-RT = ['p7main.o', 'p7rt.o', 'p7stub.o', 'p7dtoa.o']
+RT = ['p7main.o', 'p7rt.o', 'p7stub.o', 'p7dos.o', 'p7dtoa.o']
 JOBCARD = ("//PASC370  JOB (TEST),'PASC370',CLASS=A,MSGCLASS=Z,REGION=8192K,\n"
            "//         USER=HERC01,PASSWORD=@HERC01PW@\n")
 MARK = '@@PASC370'

@@ -18,7 +18,7 @@ P7STUB   CSECT
          ENTRY P7SPIE
          ENTRY P7GETV
          ENTRY P7FREEM
-         ENTRY DOSGETDA,DOSGETTI,DOSENVCO,DOSENVST,DOSGETEN
+         ENTRY P7CALLP
          USING P7ERRS,15
 P7ERRS   SLR   0,0
          IC    0,0(,14)
@@ -103,50 +103,27 @@ P7FREEM  STM   14,12,12(13)
          BR    14
          DROP  12
 *
-* The Dos unit's external routines (units/dos.pas), Pascal routines:
-* their argument words lie at 0(9) up, as a Pascal call leaves them.
-* Each goes to its C function in the run-time with the words as its
-* parameter list in CSAVE, and the C function returns to the Pascal
-* caller, a function's result in R15.  R13 is CSAVE throughout.
-DOSGETDA DS    0H                    getdate(var y, m, d, w: word)
-         USING DOSGETDA,15
-         MVC   80(16,13),0(9)
-         L     15,DGDAT
-         LA    1,80(,13)
-         BR    15
-DGDAT    DC    V(P7DGDAT)
-         DROP  15
-DOSGETTI DS    0H                    gettime(var h, m, s, c: word)
-         USING DOSGETTI,15
-         MVC   80(16,13),0(9)
-         L     15,DGTIM
-         LA    1,80(,13)
-         BR    15
-DGTIM    DC    V(P7DGTIM)
-         DROP  15
-DOSENVCO DS    0H                    envcount: integer
-         USING DOSENVCO,15
-         L     15,DENVC
-         LA    1,80(,13)
-         BR    15
-DENVC    DC    V(P7DENVC)
-         DROP  15
-DOSENVST DS    0H                    envstr(i): string (result word)
-         USING DOSENVST,15
-         MVC   80(8,13),0(9)
-         L     15,DENVS
-         LA    1,80(,13)
-         BR    15
-DENVS    DC    V(P7DENVS)
-         DROP  15
-DOSGETEN DS    0H                    getenv(s): string (result word)
-         USING DOSGETEN,15
-         MVC   80(8,13),0(9)
-         L     15,DGENV
-         LA    1,80(,13)
-         BR    15
-DGENV    DC    V(P7DGENV)
-         DROP  15
+* P7CALLP(proc, csave): a parameterless Pascal routine called from C
+* (Turbo's exit procedures).  Pascal code wants R13 on CSAVE, and R9
+* and R10 its stack and frame: those the last call into C saved in
+* CSAVE.  CSAVE's word 76, the C stack, is moved past the C frames
+* live now, so that a C call the routine makes does not overwrite
+* them.  The routine keeps R11 to R14, so C's save area waits in R11
+* and the old word 76 in R12.
+P7CALLP  STM   14,12,12(13)
+         LR    11,13
+         L     15,0(,1)
+         L     13,4(,1)
+         L     12,76(,13)
+         MVC   76(4,13),76(11)
+         L     9,56(,13)
+         L     10,60(,13)
+         LR    0,10
+         BALR  14,15
+         ST    12,76(,13)
+         LR    13,11
+         LM    14,12,12(13)
+         BR    14
 *
 PICA     DC    X'00'                 the program mask: all off
          DC    AL3(PIEXIT)           the exit

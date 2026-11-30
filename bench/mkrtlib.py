@@ -27,7 +27,7 @@ repository root after `make runtime`."""
 import glob, os, re, shutil, subprocess, sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RT = ['p7main', 'p7rt', 'p7stub', 'p7dtoa']
+RT = ['p7main', 'p7rt', 'p7stub', 'p7dos', 'p7dtoa']
 
 
 def zerofill(deck):
@@ -112,7 +112,11 @@ def keep_names():
     """The external names compiled code calls the run-time by besides
     P7@... (src/s370/gen.pas): libm's, and the names a program defines
     for the run-time to call or address."""
-    return {'SIN', 'COS', 'EXP', 'PASMAIN', 'PASCODE', 'PASGLOB', 'PASDATA'}
+    return {'SIN', 'COS', 'EXP', 'PASMAIN', 'PASCODE', 'PASGLOB', 'PASDATA',
+            # the Dos unit's externals (units/dos.pas, p7dos.asm)
+            'DOSGETDA', 'DOSGETTI', 'DOSENVCO', 'DOSENVST', 'DOSGETEN',
+            'DOSFINDF', 'DOSFINDN', 'DOSGETFA', 'DOSSETFA', 'DOSGETFT',
+            'DOSEXIST', 'DOSFEXPA'}
 
 
 def private(decks):

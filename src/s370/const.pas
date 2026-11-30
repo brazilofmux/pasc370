@@ -34,6 +34,8 @@
                          its size.  A program holds them in PASGLOB
                          after CSAVE, a segment reaches them as
                          P7@INPUT and P7@OUTPT }
+   rbase = 300000000;  { a System variable the run-time keeps
+                         (gcvar): rbase + 16k }
    gbase = 100000000;  { a program-level variable's item address is
                          gbase + its offset in PASGLOB, which CSAVE
                          heads: it is that offset(R13) }

@@ -1,0 +1,12 @@
+SRCHA.TXT 32
+SRCHB.PAS 32
+SRCHC.TXT 32
+end 18
+txt 2
+none 18
+attr 32 0
+nope 2
+SRCHB.PAS []
+TRUE
+after 18
+exit 0

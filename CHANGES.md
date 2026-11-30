@@ -41,7 +41,15 @@ pinned so that the SHA256s in the notes reproduce.
   `Include` and `Exclude`, open arrays, `const` parameters,
   `inherited`, `private`; asm blocks' apostrophe constants pass
   through as written (`tests/tp7`, held to FPC -Mtp).
-- The front end at p7 d8e2bf9d.
+- What SWAG's programs needed (S1): case ranges, constant expressions
+  of strings, characters and reals (folded exactly, rounded once),
+  caret characters, labels named by identifiers, exit procedures
+  (ExitProc, ExitCode, ErrorAddr), FileMode.  The Dos unit on MVS:
+  FindFirst and FindNext search the catalog under the user's prefix,
+  GetFAttr, GetFTime, FSearch, FExpand on data sets; GetDir is the
+  prefix; ChDir and MkDir have no directories to work on.  The Printer
+  unit's Lst is a SYSOUT data set.
+- The front end at p7 f08776dd.
 
 ## 2026-11-30
 

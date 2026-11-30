@@ -1,0 +1,1 @@
+POSIX directories (mkdir, srch/*.*, . and ..); MVS has none: tests/tp/tpdos370 searches the catalog

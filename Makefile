@@ -37,11 +37,15 @@ test: out/pasc370
 	@sh tests/host/errs.sh
 	@CC="$(CC)" sh tests/host/dtoa.sh
 
-runtime: out/rt/p7rt.o out/rt/p7main.o out/rt/p7stub.o out/rt/p7dtoa.o
+runtime: out/rt/p7rt.o out/rt/p7main.o out/rt/p7stub.o out/rt/p7dos.o out/rt/p7dtoa.o
 
 out/rt/%.o: runtime/%.c runtime/p7dtoa.h
 	@mkdir -p out/rt
 	$(MVSCLOCK) cc370 -O1 -c -o $@ $<
+
+out/rt/p7dos.o: runtime/p7dos.asm
+	@mkdir -p out/rt
+	$(MVSCLOCK) as370 -o $@ $<
 
 out/rt/p7stub.o: runtime/p7stub.asm
 	@mkdir -p out/rt
@@ -61,7 +65,7 @@ out/mvs/PASC370.xmit: out/pasc370 runtime
 	tail -1 out/mvs/pasc370.asm | grep -q '^\* pasc370: 0 errors$$'
 	$(MVSCLOCK) as370 -o out/mvs/pasc370.o out/mvs/pasc370.asm
 	cd out/mvs && $(MVSCLOCK) cc370 -o PASC370 pasc370.o ../rt/p7main.o \
-	    ../rt/p7rt.o ../rt/p7stub.o ../rt/p7dtoa.o \
+	    ../rt/p7rt.o ../rt/p7stub.o ../rt/p7dos.o ../rt/p7dtoa.o \
 	    -Wl,--sparse-text -flinker-output=xmit
 
 # The run-time library for MVS: PASCRT.upd (IEBUPDTE input) and

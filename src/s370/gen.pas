@@ -449,6 +449,86 @@ begin
    else fdiv := -((-a + b - 1) div b)
 end;
 
+{ The hexadecimal floating-point long nearest num / den (num and den
+  above 0), negated if neg, rounded to even: its entry in reals }
+function hfpquot(var num, den: bignum; neg: boolean): integer;
+var
+   q: array [0..64] of boolean;
+   fb: array [0..56] of boolean;
+   i, s, l, t, m, x, c0, c1, c2, c3, p: integer;
+   sticky, up, carry: boolean;
+begin
+   c0 := 0;
+   c1 := 0;
+   c2 := 0;
+   c3 := 0;
+   { the quotient num / den * 2^s has 61 or 62 bits }
+   s := 61 - (bnbits(num) - bnbits(den));
+   if s > 0 then
+      for i := 1 to s do bnmuladd(num, 2, 0)
+   else
+      for i := 1 to -s do bnmuladd(den, 2, 0);
+   for i := 1 to 63 do bnmuladd(den, 2, 0);
+   for i := 63 downto 0 do begin
+      if bncmp(num, den) >= 0 then begin
+         bnsub(num, den);
+         q[i] := true
+      end else
+         q[i] := false;
+      bnshr1(den)
+   end;
+   q[64] := false;
+   sticky := num.n > 0;
+   l := 64;
+   while not q[l] do l := l - 1;
+   l := l + 1;
+   { the value is q * 2^-s, of l - s bits before the binary point;
+     the fraction keeps 53 to 56 of them, t (a multiple of 4) is the
+     binary exponent of its lowest bit, m the bits of q dropped }
+   t := -4 * fdiv(-(l - s - 56), 4);
+   m := t + s;
+   for i := 0 to 55 do fb[i] := q[m + i];
+   fb[56] := false;
+   for i := 0 to m - 2 do
+      if q[i] then sticky := true;
+   up := false;
+   if q[m - 1] then
+      if sticky or fb[0] then up := true;
+   if up then begin
+      carry := true;
+      i := 0;
+      while carry and (i <= 56) do begin
+         fb[i] := not fb[i];
+         carry := not fb[i];
+         i := i + 1
+      end;
+      if fb[56] then begin
+         for i := 0 to 56 do fb[i] := false;
+         fb[52] := true;
+         t := t + 4
+      end
+   end;
+   x := t div 4 + 78;
+   if x > 127 then error(45);
+   if x >= 0 then begin
+      p := 1;
+      for i := 0 to 15 do begin
+         if fb[i] then c0 := c0 + p;
+         if fb[i + 16] then c1 := c1 + p;
+         if fb[i + 32] then c2 := c2 + p;
+         p := p * 2
+      end;
+      p := 1;
+      for i := 48 to 55 do begin
+         if fb[i] then c3 := c3 + p;
+         p := p * 2
+      end;
+      c3 := c3 + x * 256;
+      if neg then c3 := c3 + 32768
+   end;
+   hfpquot := newreal(c0, c1, c2, c3)
+end;
+
 { The hexadecimal floating-point long nearest realdig[1..realnd] *
   10^e10, negated if neg, rounded to even: its entry in reals.  The
   realrec holds its 64 bits, c3 the highest 16 (sign, excess-64 exponent
@@ -456,10 +536,8 @@ end;
 function gcreal(neg: boolean; e10: integer): integer;
 var
    num, den: bignum;
-   q: array [0..64] of boolean;
-   fb: array [0..56] of boolean;
-   first, i, s, l, t, m, x, c0, c1, c2, c3, p: integer;
-   sticky, up, carry, zero: boolean;
+   first, i: integer;
+   zero: boolean;
 begin
    first := 1;
    while (first < realnd) and (realdig[first] = 0) do
@@ -468,10 +546,6 @@ begin
    if not zero then
       if realnd - first + 1 + e10 > 77 then error(45)
       else if realnd - first + 1 + e10 < -80 then zero := true;
-   c0 := 0;
-   c1 := 0;
-   c2 := 0;
-   c3 := 0;
    if not zero then begin
       bnset(num, 0);
       for i := first to realnd do bnmuladd(num, 10, realdig[i]);
@@ -480,72 +554,147 @@ begin
          for i := 1 to e10 do bnmuladd(num, 10, 0)
       else
          for i := 1 to -e10 do bnmuladd(den, 10, 0);
-      { the quotient num / den * 2^s has 61 or 62 bits }
-      s := 61 - (bnbits(num) - bnbits(den));
-      if s > 0 then
-         for i := 1 to s do bnmuladd(num, 2, 0)
-      else
-         for i := 1 to -s do bnmuladd(den, 2, 0);
-      for i := 1 to 63 do bnmuladd(den, 2, 0);
-      for i := 63 downto 0 do begin
-         if bncmp(num, den) >= 0 then begin
-            bnsub(num, den);
-            q[i] := true
-         end else
-            q[i] := false;
-         bnshr1(den)
+      gcreal := hfpquot(num, den, neg)
+   end else
+      gcreal := newreal(0, 0, 0, 0)
+end;
+
+{ a := a + b }
+procedure bnadd(var a, b: bignum);
+var
+   i, t, c, n: integer;
+begin
+   n := a.n;
+   if b.n > n then n := b.n;
+   c := 0;
+   for i := 1 to n do begin
+      t := c;
+      if i <= a.n then t := t + a.d[i];
+      if i <= b.n then t := t + b.d[i];
+      a.d[i] := t mod 32768;
+      c := t div 32768
+   end;
+   a.n := n;
+   if c > 0 then begin
+      if a.n = bnmax then error(45);
+      a.n := a.n + 1;
+      a.d[a.n] := c
+   end
+end;
+
+{ c := a * b }
+procedure bnmul(var a, b, c: bignum);
+var
+   i, j, t, k: integer;
+begin
+   c.n := a.n + b.n;
+   if c.n > bnmax then error(45);
+   for i := 1 to c.n do c.d[i] := 0;
+   for i := 1 to a.n do begin
+      k := 0;
+      for j := 1 to b.n do begin
+         t := c.d[i + j - 1] + a.d[i] * b.d[j] + k;
+         c.d[i + j - 1] := t mod 32768;
+         k := t div 32768
       end;
-      q[64] := false;
-      sticky := num.n > 0;
-      l := 64;
-      while not q[l] do l := l - 1;
-      l := l + 1;
-      { the value is q * 2^-s, of l - s bits before the binary point;
-        the fraction keeps 53 to 56 of them, t (a multiple of 4) is the
-        binary exponent of its lowest bit, m the bits of q dropped }
-      t := -4 * fdiv(-(l - s - 56), 4);
-      m := t + s;
-      for i := 0 to 55 do fb[i] := q[m + i];
-      fb[56] := false;
-      for i := 0 to m - 2 do
-         if q[i] then sticky := true;
-      up := false;
-      if q[m - 1] then
-         if sticky or fb[0] then up := true;
-      if up then begin
-         carry := true;
-         i := 0;
-         while carry and (i <= 56) do begin
-            fb[i] := not fb[i];
-            carry := not fb[i];
-            i := i + 1
-         end;
-         if fb[56] then begin
-            for i := 0 to 56 do fb[i] := false;
-            fb[52] := true;
-            t := t + 4
-         end
-      end;
-      x := t div 4 + 78;
-      if x > 127 then error(45);
-      if x >= 0 then begin
-         p := 1;
-         for i := 0 to 15 do begin
-            if fb[i] then c0 := c0 + p;
-            if fb[i + 16] then c1 := c1 + p;
-            if fb[i + 32] then c2 := c2 + p;
-            p := p * 2
-         end;
-         p := 1;
-         for i := 48 to 55 do begin
-            if fb[i] then c3 := c3 + p;
-            p := p * 2
-         end;
-         c3 := c3 + x * 256;
-         if neg then c3 := c3 + 32768
+      j := i + b.n;
+      while k > 0 do begin
+         t := c.d[j] + k;
+         c.d[j] := t mod 32768;
+         k := t div 32768;
+         j := j + 1
       end
    end;
-   gcreal := newreal(c0, c1, c2, c3)
+   bntrim(c)
+end;
+
+{ real constant i as its fraction f, 14 hexadecimal digits (an integer),
+  its exponent e and its sign: the value is f * 16^(e - 78) }
+procedure realparts(i: integer; var f: bignum; var e: integer;
+                    var neg: boolean);
+var
+   k, v: integer;
+begin
+   neg := reals[i].c3 >= 32768;
+   e := reals[i].c3 div 256 mod 128;
+   bnset(f, 0);
+   v := reals[i].c3 mod 256;
+   bnmuladd(f, 16, v div 16);
+   bnmuladd(f, 16, v mod 16);
+   v := reals[i].c2;
+   for k := 1 to 4 do begin
+      bnmuladd(f, 16, v div 4096);
+      v := v mod 4096 * 16
+   end;
+   v := reals[i].c1;
+   for k := 1 to 4 do begin
+      bnmuladd(f, 16, v div 4096);
+      v := v mod 4096 * 16
+   end;
+   v := reals[i].c0;
+   for k := 1 to 4 do begin
+      bnmuladd(f, 16, v div 4096);
+      v := v mod 4096 * 16
+   end
+end;
+
+{ num * 16^n (n above 0) or den * 16^-n }
+procedure bnscale(var num, den: bignum; n: integer);
+var
+   i: integer;
+begin
+   if n > 0 then
+      for i := 1 to n do bnmuladd(num, 16, 0)
+   else
+      for i := 1 to -n do bnmuladd(den, 16, 0)
+end;
+
+{ Turbo's constant expressions: a op b, real constants a and b, worked
+  exactly and rounded once to the nearest, as a literal is }
+function gcrealop(op: symbol; a, b: integer): integer;
+var
+   fa, fb, num, den: bignum;
+   ea, eb, e, i: integer;
+   na, nb, neg: boolean;
+begin
+   realparts(a, fa, ea, na);
+   realparts(b, fb, eb, nb);
+   bnset(den, 1);
+   if (op = splus) or (op = sminus) then begin
+      if op = sminus then nb := not nb;
+      if fa.n = 0 then ea := eb;
+      if fb.n = 0 then eb := ea;
+      e := ea;
+      if eb < e then e := eb;
+      for i := 1 to ea - e do bnmuladd(fa, 16, 0);
+      for i := 1 to eb - e do bnmuladd(fb, 16, 0);
+      if na = nb then begin
+         num := fa;
+         bnadd(num, fb);
+         neg := na
+      end else if bncmp(fa, fb) >= 0 then begin
+         num := fa;
+         bnsub(num, fb);
+         neg := na
+      end else begin
+         num := fb;
+         bnsub(num, fa);
+         neg := nb
+      end;
+      bnscale(num, den, e - 78)
+   end else if op = sstar then begin
+      bnmul(fa, fb, num);
+      neg := na <> nb;
+      bnscale(num, den, ea + eb - 156)
+   end else begin
+      if fb.n = 0 then error(45);
+      num := fa;
+      den := fb;
+      neg := na <> nb;
+      bnscale(num, den, ea - eb)
+   end;
+   if num.n = 0 then gcrealop := newreal(0, 0, 0, 0)
+   else gcrealop := hfpquot(num, den, neg)
 end;
 
 { real constant i negated }
@@ -598,7 +747,9 @@ var
    s2: packed array [1..47] of char;
    code: array [1..95] of integer;
    c: char;
-   i: integer;
+   i, j: integer;
+   taken: array [0..255] of boolean;
+   printable: array [char] of boolean;
    procedure run(from, n, base: integer);
    var
       k: integer;
@@ -622,12 +773,41 @@ begin
    code[92] := 192; code[93] := 106; code[94] := 208; code[95] := 161;
    for c := chr(0) to chr(255) do ebc[c] := ord(c);
    for i := 1 to 48 do ebc[s1[i]] := code[i];
-   for i := 1 to 47 do ebc[s2[i]] := code[48 + i]
+   for i := 1 to 47 do ebc[s2[i]] := code[48 + i];
+   { every other character keeps its own code, unless a printable one
+     took it: then it takes one of the codes no printable one has, so
+     that the table is a permutation and gcharof its inverse }
+   for i := 0 to 255 do taken[i] := false;
+   for c := chr(0) to chr(255) do printable[c] := false;
+   for i := 1 to 95 do taken[code[i]] := true;
+   for i := 1 to 48 do printable[s1[i]] := true;
+   for i := 1 to 47 do printable[s2[i]] := true;
+   j := 0;
+   for c := chr(0) to chr(255) do
+      if not printable[c] then
+         if taken[ord(c)] then begin
+            while (j < 255) and (taken[j] or not printable[chr(j)]) do
+               j := j + 1;
+            ebc[c] := j;
+            j := j + 1
+         end
 end;
 
 function gchar(c: char): integer;
 begin
    gchar := ebc[c]
+end;
+
+{ the host character whose code is v: gchar's inverse (the table is a
+  permutation) }
+function gcharof(v: integer): char;
+var
+   c, r: char;
+begin
+   r := chr(0);
+   for c := chr(0) to chr(255) do
+      if ebc[c] = v then r := c;
+   gcharof := r
 end;
 
 function galign(n: integer): integer;
@@ -816,7 +996,20 @@ var
    near: boolean;
 begin
    near := false;
-   if adr >= sbase then begin
+   if adr >= rbase then begin
+      { a System variable of the run-time's }
+      k := (adr - rbase) div 16;
+      wop('L       ');
+      write(cod, s:1, ',=V(');
+      if k = 1 then write(cod, 'P7FMODE')
+      else if k = 2 then write(cod, 'P7EXPROC')
+      else if k = 3 then write(cod, 'P7EXCODE')
+      else write(cod, 'P7ERADDR');
+      writeln(cod, ')');
+      pc := pc + 8;
+      d := (adr - rbase) mod 16;
+      b := s
+   end else if adr >= sbase then begin
       k := adr - sbase;
       if separate then begin
          wop('L       ');
@@ -836,7 +1029,8 @@ begin
       d := adr - gbase;
       near := true
    end;
-   if near and (d <= 4095) then b := 13
+   if adr >= rbase then
+   else if near and (d <= 4095) then b := 13
    else begin
       if near then gfarglob(s, d);
       b := s;
@@ -4454,6 +4648,43 @@ begin
    parg(0, 15);
    pargimm(1, symline);
    gcallrt('p7_disp ')
+end;
+
+{ Turbo's case lo..hi: to lab if register r holds a value in it }
+procedure gcaserange(r, lo, hi, lab: integer);
+begin
+   rr('LR      ', 1, r);
+   addimm(1, -lo);
+   rf('CL      ', 1, hi - lo + 1);
+   bc(4, lab)
+end;
+
+{ a System variable the run-time keeps (k: 1 FileMode, 2 ExitProc,
+  3 ExitCode, 4 ErrorAddr): its item address, rbase + 16k, which
+  staticbd makes the run-time's own name }
+function gcvar(k: integer): integer;
+begin
+   gcvar := rbase + 16 * k
+end;
+
+{ o(s), s a Turbo string, and the line: ChDir, MkDir, RmDir }
+procedure gstrrt(o: opname; var s: item);
+begin
+   pargadr(0, s);
+   pargimm(1, symline);
+   gcallrt(o);
+   gfree(s)
+end;
+
+{ GetDir(d, s): d loaded, s a string variable of at most max }
+procedure ggetdir(var d, s: item; max: integer);
+begin
+   parg(0, d.r);
+   freereg(d.r);
+   pargadr(1, s);
+   pargimm(2, max);
+   gcallrt('p7_gdir ');
+   gfree(s)
 end;
 
 { Turbo's ParamCount: the words of the step's PARM }
