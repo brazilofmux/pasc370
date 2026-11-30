@@ -1,0 +1,50 @@
+# Lines of the PAT's output (P5's recorded run, banner removed) that differ
+# on MVS for a reason the standard allows: EBCDIC order or character codes
+# (letters are not contiguous: 'a'..'j' holds 17 codes), or hexadecimal
+# floating point's precision.  Each was checked by hand on 2026-11-29.
+# tests/run-pat.sh holds every other line to P5's.
+41 ebcdic
+80 ebcdic Integer9
+107 ebcdic Integer36
+230 ebcdic Subrange8
+294 ebcdic Character4
+325 ebcdic Character44
+326 ebcdic Character45
+327 ebcdic Character46
+359 ebcdic Character54
+649 hfp
+650 hfp
+651 hfp
+652 hfp
+653 hfp
+654 hfp
+842 ebcdic Set17
+843 ebcdic Set18
+844 ebcdic Set19
+845 ebcdic Set20
+856 ebcdic Set31
+903 ebcdic Pointer12
+977 ebcdic Array9
+978 ebcdic Array10
+979 ebcdic Array11
+980 ebcdic Array12
+985 ebcdic Array17
+986 ebcdic Array18
+987 ebcdic Array19
+989 ebcdic Array20
+997 ebcdic Array27
+998 ebcdic Array28
+999 ebcdic Array29
+1000 ebcdic Array30
+1072 ebcdic
+1074 ebcdic
+1084 ebcdic
+1096 ebcdic
+1115 ebcdic Record13
+1144 ebcdic File5
+1145 ebcdic File6
+1204 ebcdic File17
+1205 ebcdic File18
+1248 ebcdic
+1252 ebcdic
+1285 ebcdic intfb9

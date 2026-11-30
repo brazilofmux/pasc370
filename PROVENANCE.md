@@ -2,7 +2,7 @@
 
 The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
 SLOW-32 tree (`pascal/` in brazilofmux/slow-32), taken at commit
-`46e055e2` on 2026-11-29. It is a copy, not a submodule: the S/370 port
+`a775e8c8` on 2026-11-29. It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
 fixed point keeps both sides honest), and pulled here by hand; each pull
@@ -19,19 +19,19 @@ updates the commit and the table below.
 
 ## Checking a copy
 
-The copied files are byte-identical to their originals at `46e055e2`.
+The copied files are byte-identical to their originals at `a775e8c8`.
 Their SHA-256 at the copy:
 
 ```
-ec37e68bc5dc07d2e53d3fe32c0d86ecef7167bcee8d8b05f363ccfe674051e9  src/head.pas
-049c65b16314c9b9e10da2984ad43124a317faea2911549c24ea096776a06b2b  src/parse.pas
-7c98e5c66e819e5f2929ec9c244ca459d4ac5f3e493219d706d0a076373a8f10  src/scan.pas
-7c918f01299501849e7f6a670cb7708feeeffb193094b0d6d2f03741d2a45f10  src/types.pas
-cb7918db9b1a2cc100374b2b71512df680d991d4e448d78aa4dc46262bc6f18e  src/vars.pas
-ea355e3e33ba3c2b589ad6c4853c19250df39ca4fbfaa668ba49a93ae4417bea  src/s32/const.pas
-1a30394e3b29c61e2784357e7bd93e5c20de111e71bb6233bd69ea55e5010143  src/s32/gen.pas
-4d3c901f50204d26ec858f9be3f20d61b99e140d48427fe1605d71f9c7bd825a  src/s32/type.pas
-1ec88e60f2aa31282381a32a99f3cf453adb4c6fce69f8acb412fd45bd64035e  src/s32/var.pas
+4bbae266d5fee5d2e366fbb6e62b780e5ee06bce045c175383705721657f36a5  src/head.pas
+ffd2c1554ab0ae5fb0ec16cdb85da05871292b73c48567ba13c513ebbdc444c3  src/parse.pas
+273879bee19521eee15732f2bfd1624f955c637bfd9777c756a66923477eb039  src/scan.pas
+1d30a901979b21aaa8c47812cc2af84fa34599b3be6ed605887380b7e149ff65  src/types.pas
+50ef7f5eb0b2416785d621307aad8a821e7eac363b28239ff019ff58472f77c7  src/vars.pas
+d1c2a0e68f6fd2b2f15888dbf19e47d415370df315b9d24f9f1e596a105d4bb7  src/s32/const.pas
+d14540c3c7c76e0a9e2c45694168e239d16a420f6306c953b125f9f0836bd09c  src/s32/gen.pas
+b7e3609c9adc5cfa6927c556dbd0422432b1cc7e75815d6bad739cc08b40d36d  src/s32/type.pas
+77551fa4433fac9c5cea6c94273e9989a99dc2a6380fde19b2966f16755076f7  src/s32/var.pas
 ```
 
 To see what p7 has changed since:

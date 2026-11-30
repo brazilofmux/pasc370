@@ -1,14 +1,18 @@
    { s370/const.pas -- the S/370 code generator's constants }
-   bias = 3072;        { the frame register, R10, holds the frame's top less
-                         this, so that p7's negative offsets and the
-                         parameter words above the top are displacements }
-   offsl = -24;        { frame: the static link (the enclosing frame's R10) }
+   bias = 3072;        { the frame register, R10, holds the frame's top
+                         less this, so that p7's negative offsets and
+                         the parameter words above the top are
+                         displacements }
+   offsl = -24;        { frame: the static link (the enclosing frame's
+                         R10) }
    offres = -32;       {        a function's result, 8 bytes }
-   maxslot = 24;       { expression slots; each has an 8-byte spill home }
+   maxslot = 24;       { expression slots; each has an 8-byte spill
+                         home }
    offspill = -40;     {        slot i's home: offspill - 8 * i }
    ngpr = 7;           { general registers for expressions: R2 .. R8 }
    nfpr = 4;           { floating registers for expressions: 0 2 4 6 }
-   cplist = 80;        { CSAVE: a run-time call's parameter list, 16 words }
+   cplist = 80;        { CSAVE: a run-time call's parameter list, 16
+                         words }
    cbias = 144;        { CSAVE: the word holding bias }
    climit = 148;       { CSAVE: the lowest the stack may grow to }
    cerr = 152;         { CSAVE: the error stub's address }
@@ -16,15 +20,17 @@
    cscr = 160;         { CSAVE: 32 bytes of scratch, for sets }
    csavesz = 256;      { CSAVE's size }
 
-   { storage the target decides; the front end lays out types with these }
+   { storage the target decides; the front end lays out types with
+     these }
    scalarsize = 4;     { integer, boolean, char, enumeration, subrange,
                          pointer }
    realsize = 8;       { real: hexadecimal floating point, long }
    setsize = 32;       { a set: 256 bits }
-   filehdr = 80;       { a file variable's run-time state, before its buffer }
+   filehdr = 80;       { a file variable's run-time state, before its
+                         buffer }
    bnmax = 200;        { a big number's digits, base 32768: 3000 bits }
-   seglimit = 7900;    { bytes of code and literals a segment of a routine
-                         may take: its two code bases reach 8K }
+   seglimit = 7900;    { bytes of code and literals a segment of a
+                         routine may take: its two code bases reach 8K }
    farcost = 32;       { bytes a branch out of its segment may grow by }
    lhash = 16384;      { the labels of one routine, hashed }
    maxseg = 400;       { segments in one routine }

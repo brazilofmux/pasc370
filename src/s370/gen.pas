@@ -1,5 +1,5 @@
 
-{ ----------------------------------------------- s370/gen.pas: emitting }
+{ -------------------------------------------- s370/gen.pas: emitting }
 
 { S/370 assembler for IFOX00 (and as370 on a host).
 
@@ -9,20 +9,21 @@
   the code bases of the routine being run (8K), R10 its frame, R9 the
   stack pointer, R0, R1, R14 and R15 scratch, never live across a g*
   call.  Expressions are evaluated in slots, used as a stack: a general
-  slot j is register 2 + j mod 7, a floating one FPR 2 * (j mod 4).  When
-  an eighth general slot (fifth floating) is taken, the one 7 (4) below
-  goes to its home in the frame, and comes back when the slot above it
-  is freed.  So which slots are in registers depends only on how many are
-  in use, and a branch must leave as many in use as its target has: the
-  routines here that branch free first, with loads, which keep the
-  condition code.  An item's r is the register: 2..8, or 16 + f for FPR f.
+  slot j is register 2 + j mod 7, a floating one FPR 2 * (j mod 4).
+  When an eighth general slot (fifth floating) is taken, the one 7 (4)
+  below goes to its home in the frame, and comes back when the slot
+  above it is freed.  So which slots are in registers depends only on
+  how many are in use, and a branch must leave as many in use as its
+  target has: the routines here that branch free first, with loads,
+  which keep the condition code.  An item's r is the register: 2..8, or
+  16 + f for FPR f.
 
   Frames.  The stack grows down.  A routine's frame top is the stack
   pointer at its call; the arguments lie above it, word k at top + 4k.
   R10 holds top - bias, so p7's negative frame offsets and the arguments
-  are displacements from R10.  Below the top: the caller's R10..R14
-  (STM 10,14), the static link, a function's result, the slots' homes,
-  then the locals.
+  are displacements from R10.  Below the top: the caller's R10..R14 (STM
+  10,14), the static link, a function's result, the slots' homes, then
+  the locals.
 
   Calls.  The caller stores the argument words below the stack pointer,
   passes the static link in R0, and BALRs with R14; the callee's exit
@@ -238,7 +239,8 @@ begin
    else rf('A       ', r, v)
 end;
 
-{ the run-time error code at the current line: a stub that never returns }
+{ the run-time error code at the current line: a stub that never
+  returns }
 procedure grterror(code: integer);
 begin
    rx('L       ', 15, cerr, 0, 13);
@@ -273,8 +275,8 @@ end;
 
 { ------------------------------------------- what the target decides }
 
-{ Big numbers, for real constants: exact, so a constant comes out the same
-  whatever machine the compiler runs on. }
+{ Big numbers, for real constants: exact, so a constant comes out the
+  same whatever machine the compiler runs on. }
 
 { drop high zero digits }
 procedure bntrim(var a: bignum);
@@ -390,10 +392,10 @@ begin
    else fdiv := -((-a + b - 1) div b)
 end;
 
-{ The hexadecimal floating-point long nearest realdig[1..realnd] * 10^e10,
-  negated if neg, rounded to even: its entry in reals.  The realrec holds
-  its 64 bits, c3 the highest 16 (sign, excess-64 exponent of 16, the
-  fraction's first two hex digits). }
+{ The hexadecimal floating-point long nearest realdig[1..realnd] *
+  10^e10, negated if neg, rounded to even: its entry in reals.  The
+  realrec holds its 64 bits, c3 the highest 16 (sign, excess-64 exponent
+  of 16, the fraction's first two hex digits). }
 function gcreal(neg: boolean; e10: integer): integer;
 var
    num, den: bignum;
@@ -403,7 +405,8 @@ var
    sticky, up, carry, zero: boolean;
 begin
    first := 1;
-   while (first < realnd) and (realdig[first] = 0) do first := first + 1;
+   while (first < realnd) and (realdig[first] = 0) do
+      first := first + 1;
    zero := realdig[first] = 0;
    if not zero then
       if realnd - first + 1 + e10 > 77 then error(45)
@@ -440,9 +443,9 @@ begin
       l := 64;
       while not q[l] do l := l - 1;
       l := l + 1;
-      { the value is q * 2^-s, of l - s bits before the binary point; the
-        fraction keeps 53 to 56 of them, t (a multiple of 4) is the binary
-        exponent of its lowest bit, m the bits of q dropped }
+      { the value is q * 2^-s, of l - s bits before the binary point;
+        the fraction keeps 53 to 56 of them, t (a multiple of 4) is the
+        binary exponent of its lowest bit, m the bits of q dropped }
       t := -4 * fdiv(-(l - s - 56), 4);
       m := t + s;
       for i := 0 to 55 do fb[i] := q[m + i];
@@ -689,7 +692,7 @@ begin
    nf := 0
 end;
 
-{ ---------------------------------------------------------- addressing }
+{ -------------------------------------------------------- addressing }
 
 { the frame register of level l into a register: 10 if it is ours, else
   the static links walked into s }
@@ -701,7 +704,8 @@ begin
       framereg := 10
    else begin
       rx('L       ', s, bias + offsl, 0, 10);
-      for k := 1 to level - l - 1 do rx('L       ', s, bias + offsl, 0, s);
+      for k := 1 to level - l - 1 do
+         rx('L       ', s, bias + offsl, 0, s);
       framereg := s
    end
 end;
@@ -901,7 +905,7 @@ begin
    end
 end;
 
-{ -------------------------------------------------------------- operators }
+{ --------------------------------------------------------- operators }
 
 { r := 1 if the condition code is in mask, else 0 }
 procedure gcondval(r, mask: integer);
@@ -1070,7 +1074,8 @@ begin
 end;
 
 { succ and pred: x + v, which must stay in lo..hi (integer: must fit) }
-procedure gaddconst(var x: item; v: integer; int: boolean; lo, hi: integer);
+procedure gaddconst(var x: item; v: integer; int: boolean;
+                    lo, hi: integer);
 begin
    gload(x);
    rf('A       ', x.r, v);
@@ -1078,7 +1083,7 @@ begin
    else gcheck(x, lo, hi)
 end;
 
-{ ------------------------------------------------------------------ jumps }
+{ ------------------------------------------------------------- jumps }
 
 { to lab unless x (a boolean) is true; x is freed before the branch, so
   that the branch leaves the slots as its target has them }
@@ -1112,9 +1117,10 @@ begin
 end;
 
 { for: x the control variable, a the initial value and b the final, both
-  loaded, b above a.  Skips to lend if the loop runs no times; else sets x.
-  The final value goes in a stack slot (a becomes it), so the loop holds no
-  register: the branch back and the branches out leave the slots alone. }
+  loaded, b above a.  Skips to lend if the loop runs no times; else sets
+  x. The final value goes in a stack slot (a becomes it), so the loop
+  holds no register: the branch back and the branches out leave the
+  slots alone. }
 procedure gforbegin(var x, a, b: item; up: boolean; lend: integer;
                     check: boolean; lo, hi: integer);
 var
@@ -1142,8 +1148,8 @@ begin
    a.r := 0
 end;
 
-{ for, after the body: the control variable stepped, unless it has reached
-  the final value }
+{ for, after the body: the control variable stepped, unless it has
+  reached the final value }
 procedure gforend(var x, a: item; up: boolean; ltop, lend: integer);
 var
    b, d: integer;
@@ -1160,12 +1166,13 @@ end;
 
 { -------------------------------------------- segments of a routine }
 
-{ A routine's code is held in cod until it is complete; then gflush writes
-  it to obj.  A routine larger than its two code bases reach is cut into
-  segments, each with its own bases and literal pool, entered by loading
-  R12 and R11 afresh: a branch to a label in another segment loads them
-  from the target segment's symbol.  Which segment a label is in is known
-  only once the routine is complete, which is why it is held. }
+{ A routine's code is held in cod until it is complete; then gflush
+  writes it to obj.  A routine larger than its two code bases reach is
+  cut into segments, each with its own bases and literal pool, entered
+  by loading R12 and R11 afresh: a branch to a label in another segment
+  loads them from the target segment's symbol.  Which segment a label is
+  in is known only once the routine is complete, which is why it is
+  held. }
 
 { label n is in segment g of this routine }
 procedure labset(n, g: integer);
@@ -1173,7 +1180,8 @@ var
    h: integer;
 begin
    h := n mod lhash;
-   while (labgen[h] = rserial) and (labkey[h] <> n) do h := (h + 1) mod lhash;
+   while (labgen[h] = rserial) and (labkey[h] <> n) do
+      h := (h + 1) mod lhash;
    labgen[h] := rserial;
    labkey[h] := n;
    labsg[h] := g
@@ -1263,7 +1271,8 @@ begin
    while not eof(cod) do begin
       getline;
       if llen > 0 then begin
-         isinst := (lbuf[1] = '!') or (lbuf[1] = '~') or (lbuf[1] = '%');
+         isinst := (lbuf[1] = '!') or (lbuf[1] = '~') or
+                   (lbuf[1] = '%');
          if isinst then begin
             k := 2;
             p := lnum(k);
@@ -1294,7 +1303,8 @@ begin
       getline;
       if llen = 0 then
          writeln(obj)
-      else if (lbuf[1] = '!') or (lbuf[1] = '~') or (lbuf[1] = '%') then begin
+      else if (lbuf[1] = '!') or (lbuf[1] = '~') or
+              (lbuf[1] = '%') then begin
          k := 2;
          p := lnum(k);
          if g < nseg then
@@ -1323,7 +1333,8 @@ begin
             for i := k to llen do write(obj, lbuf[i]);
             writeln(obj)
          end
-      end else if (llen > 2) and (lbuf[1] = '*') and (lbuf[2] = '@') then begin
+      end else if (llen > 2) and (lbuf[1] = '*') and
+                  (lbuf[2] = '@') then begin
          { a statement label: B<n>, the base of its segment, for a goto
            from an enclosed routine }
          k := 3;
@@ -1341,7 +1352,7 @@ begin
    rewrite(cod)
 end;
 
-{ ------------------------------------------------------------------ calls }
+{ ------------------------------------------------------------- calls }
 
 { slot i (general or floating) into storage at d(b): from its register,
   or from its home when it has been spilled }
@@ -1428,7 +1439,8 @@ begin
       rr('LR      ', 0, 10)
    else begin
       rx('L       ', 1, bias + offsl, 0, 10);
-      for k := 1 to level - body do rx('L       ', 1, bias + offsl, 0, 1);
+      for k := 1 to level - body do
+         rx('L       ', 1, bias + offsl, 0, 1);
       rr('LR      ', 0, 1)
    end
 end;
@@ -1481,8 +1493,8 @@ begin
    end
 end;
 
-{ call the routine at label lab whose body is at level body, its argument
-  words in the slots }
+{ call the routine at label lab whose body is at level body, its
+  argument words in the slots }
 procedure gcall(lab, body, save, mark: integer);
 var
    n: integer;
@@ -1526,7 +1538,8 @@ begin
    gframestart := offspill - 8 * maxslot
 end;
 
-function gparword(var k: integer; words: integer; real: boolean): integer;
+function gparword(var k: integer; words: integer;
+                  real: boolean): integer;
 begin
    gparword := k;
    k := k + words
@@ -1603,9 +1616,9 @@ begin
    gendroutine
 end;
 
-{ main: PASMAIN, called by the run-time's C main as main(argc, argv).  It
-  takes a save area from the C stack as CSAVE, and p7_init gives it the
-  Pascal stack }
+{ main: PASMAIN, called by the run-time's C main as main(argc, argv).
+  It takes a save area from the C stack as CSAVE, and p7_init gives it
+  the Pascal stack }
 procedure gmainentry(inlab, outlab: integer);
 var
    f: integer;
@@ -1692,7 +1705,8 @@ begin
       if slotf[i] then begin
          j := slotj[i];
          if j >= nf - nfpr then
-            if isload then rx('LD      ', physf(j) - 16, homed(i), 0, 10)
+            if isload then
+               rx('LD      ', physf(j) - 16, homed(i), 0, 10)
             else rx('STD     ', physf(j) - 16, homed(i), 0, 10)
       end
 end;
@@ -1772,7 +1786,7 @@ begin
    writeln(cod, '         DROP  15')
 end;
 
-{ ------------------------------------------------------ structures, sets }
+{ -------------------------------------------------- structures, sets }
 
 { an address in frame word off of this block: o r,off }
 procedure frx(o: opname; r, off: integer);
@@ -1808,7 +1822,8 @@ begin
    gfree(x)
 end;
 
-{ a structured value parameter: copy what its slot points at into the frame }
+{ a structured value parameter: copy what its slot points at into the
+  frame }
 procedure gcopyin(slot, local, n: integer);
 begin
    frx('LA      ', 14, local);
@@ -2318,8 +2333,8 @@ begin
    gfree(x)
 end;
 
-{ short-circuit and/or: x (loaded) decides alone when it is false (and) or
-  true (or); the right operand's code is jumped over }
+{ short-circuit and/or: x (loaded) decides alone when it is false (and)
+  or true (or); the right operand's code is jumped over }
 function gshortbegin(op: symbol; var x: item): integer;
 var
    lab: integer;
@@ -2338,7 +2353,7 @@ begin
    glabel(lab)
 end;
 
-{ ------------------------------------------------------------------ reals }
+{ ------------------------------------------------------------- reals }
 
 { the slot of x's register, or n if it holds none }
 function slotofx(var x: item; n: integer): integer;
@@ -2360,7 +2375,8 @@ end;
 
 { free every slot from base up; then the result -- the real in FPR src,
   or the integer in R15 -- into a slot at base }
-procedure gsettle(base: integer; var x: item; real: boolean; src: integer);
+procedure gsettle(base: integer; var x: item; real: boolean;
+                  src: integer);
 var
    p: integer;
 begin
@@ -2395,7 +2411,8 @@ begin
    pc := pc + 12
 end;
 
-{ x as a real in a floating slot above everything; x an integer or a real }
+{ x as a real in a floating slot above everything; x an integer or a
+  real }
 function gaspair(var x: item): integer;
 var
    p: integer;
@@ -2459,7 +2476,7 @@ begin
    gload(x);
    pargreal(0, x.r);
    fsave(false);
-   callc(o);
+   if o = 'atan    ' then callc('p7_atan ') else callc(o);
    if r then rx('STD     ', 0, cscr + 8, 0, 13);
    fsave(true);
    if r then rx('LD      ', x.r - 16, cscr + 8, 0, 13)
@@ -2498,7 +2515,7 @@ begin
    freepair(x.r)
 end;
 
-{ ------------------------------------------------------------------ files }
+{ ------------------------------------------------------------- files }
 
 procedure gfilecall(o: opname; var f: item);
 begin
@@ -2611,17 +2628,18 @@ begin
    x.pk := false
 end;
 
-{ -------------------------------------------- non-local goto, procedures }
+{ ---------------------------------------- non-local goto, procedures }
 
-{ goto label lab of the block at level tlev, whose lowest frame offset is
-  low: back to its frame and its code bases, its stack as at a statement,
-  then the jump }
+{ goto label lab of the block at level tlev, whose lowest frame offset
+  is low: back to its frame and its code bases, its stack as at a
+  statement, then the jump }
 procedure gnonlocal(lab, tlev, low, dyn: integer);
 var
    k: integer;
 begin
    rx('L       ', 1, bias + offsl, 0, 10);
-   for k := 1 to level - tlev - 1 do rx('L       ', 1, bias + offsl, 0, 1);
+   for k := 1 to level - tlev - 1 do
+      rx('L       ', 1, bias + offsl, 0, 1);
    acon(15, 'B', lab);
    acon(14, 'L', lab);
    rr('LR      ', 10, 1);
@@ -2660,7 +2678,8 @@ begin
    gaftercall(n, save, mark)
 end;
 
-{ procedure s as an argument: two words, its code address and static link }
+{ procedure s as an argument: two words, its code address and static
+  link }
 procedure gprocarg(s: integer);
 var
    t, u, k, body: integer;
@@ -2678,7 +2697,8 @@ begin
          rr('LR      ', u, 10)
       else begin
          rx('L       ', u, bias + offsl, 0, 10);
-         for k := 1 to level - body do rx('L       ', u, bias + offsl, 0, u)
+         for k := 1 to level - body do
+            rx('L       ', u, bias + offsl, 0, u)
       end
    end
 end;
@@ -2704,8 +2724,8 @@ begin
    gcallrt('p7_schk ')
 end;
 
-{ a with statement's record x (made selectable): an address in a register
-  goes into a stack slot, where spills cannot take it }
+{ a with statement's record x (made selectable): an address in a
+  register goes into a stack slot, where spills cannot take it }
 procedure gwith(var x: item);
 begin
    if x.mode = mind then begin

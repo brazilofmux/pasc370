@@ -6,9 +6,16 @@
 * is the C stack; p7_err(code, line) reports and ends the program.
 * P7STKOV: a routine's prologue found the stack exhausted.
 *
+* P7SPIE: called once by p7_init, sets a SPIE exit for every program
+* interrupt; the exit flushes and reports through p7_pint(code, the
+* interrupted instruction's address, the registers) in p7rt.c, which
+* ends the program.  The C function runs on CSAVE, R13 at the
+* interrupt, whose word 76 is the C stack.
+*
 P7STUB   CSECT
          ENTRY P7ERRS
          ENTRY P7STKOV
+         ENTRY P7SPIE
          USING P7ERRS,15
 P7ERRS   SLR   0,0
          IC    0,0(,14)
@@ -28,5 +35,49 @@ P7STKOV  LA    0,25
          LA    1,80(,13)
          L     15,=V(P7@ERR)
          BALR  14,15
+         DROP  15
+*
+P7SPIE   STM   14,12,12(13)
+         LR    12,15
+         USING P7SPIE,12
+         LA    1,PICA
+         SVC   14                    SPIE
+         LM    14,12,12(13)
+         SR    15,15
+         BR    14
+         DROP  12
+*
+PIEXIT   DS    0H
+         USING PIEXIT,15
+         MVC   PIREGS+56(8),12(1)    R14, R15
+         MVC   PIREGS(12),20(1)      R0, R1, R2
+         STM   3,13,PIREGS+12
+         LR    12,15
+         DROP  15
+         USING PIEXIT,12
+         MVC   PIPSW(8),4(1)
+         L     2,PIPSW+4
+         LA    2,0(,2)               where the program would resume
+         SR    3,3
+         IC    3,PIPSW+4
+         SRL   3,6                   the instruction's length code
+         SLL   3,1                   in bytes
+         SR    2,3
+         ST    2,PIPARM+4            the instruction
+         SR    4,4
+         IC    4,PIPSW+3
+         ST    4,PIPARM              the interrupt code
+         LA    4,PIREGS
+         ST    4,PIPARM+8
+         LA    1,PIPARM
+         L     15,=V(P7@PINT)
+         BALR  14,15                 never returns
+*
+PICA     DC    X'00'                 the program mask: all off
+         DC    AL3(PIEXIT)           the exit
+         DC    X'7FFF'               the interrupts it takes: 1-15
+PIPSW    DS    D
+PIPARM   DS    3F
+PIREGS   DS    16F
          LTORG
          END

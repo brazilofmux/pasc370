@@ -6,6 +6,13 @@ P="$(cd "$(dirname "$0")" && pwd)"
 OUT="$P/out"
 mkdir -p "$OUT"
 S="$P/src"
+# The compiler's source is read from card images on MVS, and editors
+# there number columns 73-80: no line of it passes column 72.
+long="$(awk 'length($0) > 72 { print FILENAME ":" FNR }' "$S"/*.pas "$S"/s370/*.pas)"
+if [ -n "$long" ]; then
+    echo "build.sh: source lines past column 72 (card images):"; echo "$long"
+    exit 1
+fi
 cat "$S/head.pas" "$S/s370/const.pas" "$S/types.pas" "$S/s370/type.pas" \
     "$S/vars.pas" "$S/s370/var.pas" "$S/scan.pas" "$S/s370/gen.pas" \
     "$S/parse.pas" > "$OUT/pasc370.pas.new"

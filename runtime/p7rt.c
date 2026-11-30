@@ -32,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "p7dtoa.h"
 
 typedef struct p7file {
     FILE *fp;
@@ -66,6 +67,8 @@ static void memput(struct p7file *f, const char *s, int n);
 
 extern void p7errs(void) __asm__("P7ERRS");
 extern void p7stkov(void) __asm__("P7STKOV");
+extern void p7spie(void) __asm__("P7SPIE");
+extern char p7code[] __asm__("PASCODE");
 
 static p7file *p7_in, *p7_out;
 static p7file *open_files[256];
@@ -97,6 +100,7 @@ char *p7_init(int argc, char **argv, p7file *in, p7file *out,
         fprintf(stderr, "pasc370: no room for the stack\n");
         exit(12);
     }
+    p7spie();
     csave[144 / 4] = BIAS;
     csave[148 / 4] = (int)(stk + 4096);
     csave[152 / 4] = (int)p7errs;
@@ -325,10 +329,31 @@ void p7_err(int code, int line)
         "fraction digits less than 1",
         "reset of a file never written",
         "stack overflow",
+        "real too large",
     };
     fflush(stdout);
     fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
             code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
+    exit(12);
+}
+
+/* a program interrupt (p7stub.asm's SPIE exit) */
+void p7_pint(int code, char *inst, unsigned *regs)
+{
+    static const char *const name[] = {
+        "", "operation", "privileged operation", "execute", "protection",
+        "addressing", "specification", "data", "fixed-point overflow",
+        "fixed-point divide", "decimal overflow", "decimal divide",
+        "exponent overflow", "exponent underflow", "significance",
+        "floating-point divide"
+    };
+    int i;
+    fflush(stdout);
+    fprintf(stderr, "pasc370: program interrupt %d (%s) at PASCODE+%X\n",
+            code, code > 0 && code < 16 ? name[code] : "?",
+            (unsigned)(inst - p7code));
+    for (i = 0; i < 16; i++)
+        fprintf(stderr, "R%-2d %08X%s", i, regs[i], i % 4 == 3 ? "\n" : "  ");
     exit(12);
 }
 
@@ -373,30 +398,42 @@ void p7_schk(const unsigned char *s, int lo, int hi, int line)
    in w. */
 void p7_wrr(double x, int w, int d, p7file *f)
 {
-    char buf[400];
-    int n, digits;
+    char buf[400], mant[260];
+    int n, digits, e, neg, ae, k;
     width(w);
     if (d == -2147483647)
         d = -1;
     else if (d < 1)
         p7_err(23, 0);
     if (d < 0) {
+        /* P5's form: a sign or a blank, d.ddd, e, a sign, two digits at
+           least; as many digits as w leaves */
         digits = w - 7;
         if (digits < 1)
             digits = 1;
-        if (digits > 300)
-            digits = 300;
-        n = sprintf(buf + 1, "%.*e", digits, x);
-        if (buf[1] == '-') {
-            n = sprintf(buf, "%.*e", digits, x);
-        } else {
-            buf[0] = ' ';
-            n++;
-        }
+        if (digits > 240)
+            digits = 240;
+        e = p7d_fmt_e(x, digits + 1, mant, &neg);
+        if (mant[0] != '0')
+            e--;                        /* 0.d1d2.. * 10^e -> d1.d2.. */
+        n = 0;
+        buf[n++] = neg ? '-' : ' ';
+        buf[n++] = mant[0];
+        buf[n++] = '.';
+        for (k = 1; k <= digits; k++)
+            buf[n++] = mant[k];
+        buf[n++] = 'e';
+        buf[n++] = e < 0 ? '-' : '+';
+        ae = e < 0 ? -e : e;
+        if (ae >= 100)
+            buf[n++] = (char)('0' + ae / 100);
+        buf[n++] = (char)('0' + ae / 10 % 10);
+        buf[n++] = (char)('0' + ae % 10);
     } else {
-        if (d > 300)
-            d = 300;
-        n = sprintf(buf, "%.*f", d, x);
+        if (d > 200)
+            d = 200;
+        p7d_fmt_f(x, d, buf);
+        n = (int)strlen(buf);
     }
     wfile(f, 0);
     pad(w - n, f);
@@ -423,6 +460,19 @@ double p7_sqrt(double x)
     if (x < 0)
         p7_err(11, 0);
     return sqrt(x);
+}
+
+/* arctan.  libc370's atan does not come back for some arguments outside
+   0..1 (-734.2 recurses until the C stack is gone), so the argument is
+   reduced here and atan sees only 0..1 */
+double p7_atan(double x)
+{
+    static const double halfpi = 1.57079632679489661923;
+    if (x < 0)
+        return -p7_atan(-x);
+    if (x > 1)
+        return halfpi - atan(1 / x);
+    return atan(x);
 }
 
 int p7_trunc(double x)
@@ -657,40 +707,59 @@ int p7_rdi(p7file *f)
     return neg ? (int)(0u - v) : (int)v;
 }
 
+/* read a real: the digits gathered, then converted exactly
+   (p7dtoa.c), as the compiler converts a real constant */
 double p7_rdr(p7file *f)
 {
-    char buf[400];
-    int n = 0, c, digits = 0;
+    char dig[400];
+    int nd = 0, c, intdigits = 0, neg = 0, e10 = 0, ex = 0, eneg = 0, any;
+    unsigned int hi, lo;
     skipblanks(f);
     c = peekc(f);
-#define TAKE() do { if (n < 398) buf[n++] = (char)c; f->state = 0; c = peekc(f); } while (0)
-    if (c == '+' || c == '-')
-        TAKE();
-    while (isdig(c)) {
-        TAKE();
-        digits++;
+#define NEXT() do { f->state = 0; c = peekc(f); } while (0)
+    if (c == '+' || c == '-') {
+        neg = c == '-';
+        NEXT();
     }
-    if (!digits)
+    while (isdig(c)) {
+        if (nd < 390) dig[nd++] = (char)(c - '0'); else e10++;
+        intdigits++;
+        NEXT();
+    }
+    if (!intdigits)
         p7_err(17, 0);
     if (c == '.') {
-        TAKE();
+        NEXT();
         if (!isdig(c))
             p7_err(17, 0);
-        while (isdig(c))
-            TAKE();
+        while (isdig(c)) {
+            if (nd < 390) {
+                dig[nd++] = (char)(c - '0');
+                e10--;
+            }
+            NEXT();
+        }
     }
     if (c == 'e' || c == 'E') {
-        TAKE();
-        if (c == '+' || c == '-')
-            TAKE();
-        if (!isdig(c))
+        NEXT();
+        if (c == '+' || c == '-') {
+            eneg = c == '-';
+            NEXT();
+        }
+        any = 0;
+        while (isdig(c)) {
+            if (ex < 100000) ex = ex * 10 + (c - '0');
+            any = 1;
+            NEXT();
+        }
+        if (!any)
             p7_err(17, 0);
-        while (isdig(c))
-            TAKE();
+        e10 += eneg ? -ex : ex;
     }
-#undef TAKE
-    buf[n] = 0;
-    return strtod(buf, 0);
+#undef NEXT
+    if (p7d_hfp_from_digits(dig, nd, e10, neg, &hi, &lo))
+        p7_err(26, 0);
+    return p7d_hfp_make(hi, lo);
 }
 
 /* pack and unpack: n elements of ss bytes to ds bytes.  Big-endian: a

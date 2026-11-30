@@ -9,9 +9,9 @@ all: out/pasc370
 out/pasc370: src/*.pas src/s370/*.pas build.sh
 	./build.sh
 
-runtime: out/rt/p7rt.o out/rt/p7main.o out/rt/p7stub.o
+runtime: out/rt/p7rt.o out/rt/p7main.o out/rt/p7stub.o out/rt/p7dtoa.o
 
-out/rt/%.o: runtime/%.c
+out/rt/%.o: runtime/%.c runtime/p7dtoa.h
 	@mkdir -p out/rt
 	cc370 -O1 -c -o $@ $<
 

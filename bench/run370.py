@@ -23,7 +23,7 @@ import os, re, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER = os.environ.get('RUNNER', 'tk5-run')
-RT = ['p7main.o', 'p7rt.o', 'p7stub.o']
+RT = ['p7main.o', 'p7rt.o', 'p7stub.o', 'p7dtoa.o']
 JOBCARD = ("//PASC370  JOB (TEST),'PASC370',CLASS=A,MSGCLASS=Z,REGION=8192K,\n"
            "//         USER=HERC01,PASSWORD=@HERC01PW@\n")
 MARK = '@@PASC370'
@@ -156,7 +156,7 @@ def main():
                 f"//            SPACE=(TRK,(10,10)),\n"
                 f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
                 f"//SYSTERM  DD SYSOUT=Z\n"
-                f"//SYSUDUMP DD DUMMY\n")
+                f"//SYSUDUMP DD {os.environ.get('DUMP', 'DUMMY')}\n")
         for dn, f in ddin:
             jcl += f"//{dn.upper():<8} DD *\n"
             for line in open(f).read().split('\n'):
