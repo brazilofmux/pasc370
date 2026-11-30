@@ -7,7 +7,8 @@ as [cobc370](https://github.com/brazilofmux/cobc370) and
 FORTRAN.
 
 The front end is p7, the self-hosting ISO 7185 level 1 compiler from
-the SLOW-32 tree (`PROVENANCE.md`). The S/370 code generator and the
+the SLOW-32 tree ([slow32-public](https://github.com/brazilofmux/slow32-public),
+`pascal/`; `PROVENANCE.md`). The S/370 code generator and the
 run-time are new here.
 
 ## Where it stands

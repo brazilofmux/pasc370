@@ -1,7 +1,9 @@
 # Provenance
 
 The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
-SLOW-32 tree (`pascal/` in brazilofmux/slow-32), taken at commit
+SLOW-32 tree (`pascal/`, published in
+[slow32-public](https://github.com/brazilofmux/slow32-public)), taken at
+the SLOW-32 tree's commit
 `a775e8c8` on 2026-11-29. It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
