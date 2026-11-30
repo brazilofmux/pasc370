@@ -1,0 +1,2533 @@
+
+{ ----------------------------------------------- s370/gen.pas: emitting }
+
+{ S/370 assembler for IFOX00 (and as370 on a host).
+
+  Registers.  R13 holds CSAVE, one save area for calls into the C
+  run-time, and never changes: such a call is LA 1,plist / L 15,=V(name)
+  / BALR 14,15, and the callee's STM/LM keeps R2-R12.  R12 and R11 are
+  the code bases of the routine being run (8K), R10 its frame, R9 the
+  stack pointer, R0, R1, R14 and R15 scratch, never live across a g*
+  call.  Expressions are evaluated in slots, used as a stack: a general
+  slot j is register 2 + j mod 7, a floating one FPR 2 * (j mod 4).  When
+  an eighth general slot (fifth floating) is taken, the one 7 (4) below
+  goes to its home in the frame, and comes back when the slot above it
+  is freed.  So which slots are in registers depends only on how many are
+  in use, and a branch must leave as many in use as its target has: the
+  routines here that branch free first, with loads, which keep the
+  condition code.  An item's r is the register: 2..8, or 16 + f for FPR f.
+
+  Frames.  The stack grows down.  A routine's frame top is the stack
+  pointer at its call; the arguments lie above it, word k at top + 4k.
+  R10 holds top - bias, so p7's negative frame offsets and the arguments
+  are displacements from R10.  Below the top: the caller's R10..R14
+  (STM 10,14), the static link, a function's result, the slots' homes,
+  then the locals.
+
+  Calls.  The caller stores the argument words below the stack pointer,
+  passes the static link in R0, and BALRs with R14; the callee's exit
+  restores R10..R14 with one LM.  A function's value comes back in R15,
+  a real in R0:R1.  Program-level variables are static, in PASDATA;
+  constants too.  Literals (=F, =A) go in each routine's own pool. }
+
+{ the upper case of a lower-case letter, whatever the character set }
+function upc(c: char): char;
+var
+   lows, ups: packed array [1..26] of char;
+   i: integer;
+begin
+   lows := 'abcdefghijklmnopqrstuvwxyz';
+   ups := 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+   upc := c;
+   for i := 1 to 26 do
+      if lows[i] = c then upc := ups[i]
+end;
+
+function ndigits(n: integer): integer;
+var
+   k: integer;
+begin
+   k := 1;
+   while n >= 10 do begin
+      n := n div 10;
+      k := k + 1
+   end;
+   ndigits := k
+end;
+
+procedure wname(o: opname);
+var
+   i: integer;
+begin
+   i := 1;
+   while i <= 8 do
+      if o[i] = ' ' then
+         i := 9
+      else begin
+         write(obj, o[i]);
+         i := i + 1
+      end
+end;
+
+{ a run-time routine's external name: C's, as cc370 spells it }
+procedure wrtname(o: opname);
+var
+   i: integer;
+   c: char;
+begin
+   i := 1;
+   while i <= 8 do begin
+      c := o[i];
+      if c = ' ' then
+         i := 9
+      else begin
+         if c = '_' then write(obj, '@')
+         else write(obj, upc(c));
+         i := i + 1
+      end
+   end
+end;
+
+{ an instruction: the operation in column 10, operands from 16 }
+procedure wop(o: opname);
+var
+   i, n: integer;
+begin
+   write(obj, '         ');
+   n := 0;
+   for i := 1 to 8 do
+      if o[i] <> ' ' then n := i;
+   for i := 1 to n do write(obj, o[i]);
+   for i := n + 1 to 6 do write(obj, ' ')
+end;
+
+procedure wlab(n: integer);
+begin
+   write(obj, 'L', n:1)
+end;
+
+{ label n defined here }
+procedure glabel(lab: integer);
+begin
+   wlab(lab);
+   write(obj, ' ': 8 - ndigits(lab));
+   writeln(obj, 'DS    0H')
+end;
+
+function gnewlabel: integer;
+begin
+   labcnt := labcnt + 1;
+   gnewlabel := labcnt
+end;
+
+function gregs: integer;
+begin
+   gregs := rh
+end;
+
+function gpc: integer;
+begin
+   gpc := pc
+end;
+
+procedure gcomment(s: integer);
+var
+   k: integer;
+begin
+   write(obj, '* ');
+   for k := 0 to syms[s].len - 1 do write(obj, pool[syms[s].name + k]);
+   writeln(obj)
+end;
+
+{ o r1,r2 }
+procedure rr(o: opname; a, b: integer);
+begin
+   wop(o);
+   writeln(obj, a:1, ',', b:1);
+   pc := pc + 2
+end;
+
+{ o r,d(x,b) }
+procedure rx(o: opname; r, d, x, b: integer);
+begin
+   wop(o);
+   write(obj, r:1, ',', d:1);
+   if x <> 0 then writeln(obj, '(', x:1, ',', b:1, ')')
+   else if b <> 0 then writeln(obj, '(,', b:1, ')')
+   else writeln(obj);
+   pc := pc + 4
+end;
+
+{ o r,=F'v' }
+procedure rf(o: opname; r, v: integer);
+begin
+   wop(o);
+   writeln(obj, r:1, ',=F''', v:1, '''');
+   pc := pc + 8
+end;
+
+{ o r1,r3,d(b), as STM and LM }
+procedure rs(o: opname; a, c, d, b: integer);
+begin
+   wop(o);
+   writeln(obj, a:1, ',', c:1, ',', d:1, '(', b:1, ')');
+   pc := pc + 4
+end;
+
+{ a shift: o r,n }
+procedure sh(o: opname; r, n: integer);
+begin
+   wop(o);
+   writeln(obj, r:1, ',', n:1);
+   pc := pc + 4
+end;
+
+{ o d1(n,b1),d2(b2), n bytes, 1 to 256 }
+procedure ss(o: opname; d1, n, b1, d2, b2: integer);
+begin
+   wop(o);
+   writeln(obj, d1:1, '(', n:1, ',', b1:1, '),', d2:1, '(', b2:1, ')');
+   pc := pc + 6
+end;
+
+{ BC mask,label }
+procedure bc(mask, lab: integer);
+begin
+   wop('BC      ');
+   write(obj, mask:1, ',');
+   wlab(lab);
+   writeln(obj);
+   pc := pc + 4
+end;
+
+procedure gjump(lab: integer);
+begin
+   bc(15, lab)
+end;
+
+{ r := v }
+procedure loadimm(r, v: integer);
+begin
+   if v = 0 then rr('SLR     ', r, r)
+   else if (v > 0) and (v < 4096) then rx('LA      ', r, v, 0, 0)
+   else rf('L       ', r, v)
+end;
+
+{ r := r + v, with no overflow check }
+procedure addimm(r, v: integer);
+begin
+   if v = 0 then
+   else if v = -1 then rr('BCTR    ', r, 0)
+   else rf('A       ', r, v)
+end;
+
+{ the run-time error code at the current line: a stub that never returns }
+procedure grterror(code: integer);
+begin
+   rx('L       ', 15, cerr, 0, 13);
+   rr('BALR    ', 14, 15);
+   wop('DC      ');
+   writeln(obj, 'AL1(', code:1, '),AL3(', symline:1, ')');
+   pc := pc + 4
+end;
+
+{ the error unless the condition code is in mask }
+procedure gerrunless(mask, code: integer);
+var
+   lab: integer;
+begin
+   lab := gnewlabel;
+   bc(mask, lab);
+   grterror(code);
+   glabel(lab)
+end;
+
+{ call run-time routine o; its parameter list is at cplist(13) }
+procedure callc(o: opname);
+begin
+   rx('LA      ', 1, cplist, 0, 13);
+   wop('L       ');
+   write(obj, '15,=V(');
+   wrtname(o);
+   writeln(obj, ')');
+   pc := pc + 8;
+   rr('BALR    ', 14, 15)
+end;
+
+{ ------------------------------------------- what the target decides }
+
+{ Big numbers, for real constants: exact, so a constant comes out the same
+  whatever machine the compiler runs on. }
+
+{ drop high zero digits }
+procedure bntrim(var a: bignum);
+var
+   done: boolean;
+begin
+   done := false;
+   while not done do
+      if a.n = 0 then done := true
+      else if a.d[a.n] = 0 then a.n := a.n - 1
+      else done := true
+end;
+
+procedure bnset(var a: bignum; v: integer);
+begin
+   a.n := 0;
+   while v > 0 do begin
+      a.n := a.n + 1;
+      a.d[a.n] := v mod 32768;
+      v := v div 32768
+   end
+end;
+
+{ a := a * k + c, k and c below 32768 }
+procedure bnmuladd(var a: bignum; k, c: integer);
+var
+   i, t: integer;
+begin
+   for i := 1 to a.n do begin
+      t := a.d[i] * k + c;
+      a.d[i] := t mod 32768;
+      c := t div 32768
+   end;
+   if c > 0 then begin
+      if a.n = bnmax then error(45);
+      a.n := a.n + 1;
+      a.d[a.n] := c
+   end
+end;
+
+procedure bnshr1(var a: bignum);
+var
+   i, c: integer;
+begin
+   c := 0;
+   for i := a.n downto 1 do begin
+      a.d[i] := a.d[i] + c * 32768;
+      c := a.d[i] mod 2;
+      a.d[i] := a.d[i] div 2
+   end;
+   bntrim(a)
+end;
+
+function bnbits(var a: bignum): integer;
+var
+   t, k: integer;
+begin
+   if a.n = 0 then
+      bnbits := 0
+   else begin
+      t := a.d[a.n];
+      k := 0;
+      while t > 0 do begin
+         t := t div 2;
+         k := k + 1
+      end;
+      bnbits := 15 * (a.n - 1) + k
+   end
+end;
+
+{ a < b: -1, a = b: 0, a > b: 1 }
+function bncmp(var a, b: bignum): integer;
+var
+   i, r: integer;
+begin
+   if a.n <> b.n then begin
+      if a.n < b.n then bncmp := -1 else bncmp := 1
+   end else begin
+      r := 0;
+      i := a.n;
+      while (r = 0) and (i >= 1) do begin
+         if a.d[i] < b.d[i] then r := -1
+         else if a.d[i] > b.d[i] then r := 1;
+         i := i - 1
+      end;
+      bncmp := r
+   end
+end;
+
+{ a := a - b, a >= b }
+procedure bnsub(var a, b: bignum);
+var
+   i, t, c: integer;
+begin
+   c := 0;
+   for i := 1 to a.n do begin
+      t := a.d[i] - c;
+      if i <= b.n then t := t - b.d[i];
+      if t < 0 then begin
+         t := t + 32768;
+         c := 1
+      end else
+         c := 0;
+      a.d[i] := t
+   end;
+   bntrim(a)
+end;
+
+{ floor(a / b), b > 0 }
+function fdiv(a, b: integer): integer;
+begin
+   if a >= 0 then fdiv := a div b
+   else fdiv := -((-a + b - 1) div b)
+end;
+
+{ The hexadecimal floating-point long nearest realdig[1..realnd] * 10^e10,
+  negated if neg, rounded to even: its entry in reals.  The realrec holds
+  its 64 bits, c3 the highest 16 (sign, excess-64 exponent of 16, the
+  fraction's first two hex digits). }
+function gcreal(neg: boolean; e10: integer): integer;
+var
+   num, den: bignum;
+   q: array [0..64] of boolean;
+   fb: array [0..56] of boolean;
+   first, i, s, l, t, m, x, c0, c1, c2, c3, p: integer;
+   sticky, up, carry, zero: boolean;
+begin
+   first := 1;
+   while (first < realnd) and (realdig[first] = 0) do first := first + 1;
+   zero := realdig[first] = 0;
+   if not zero then
+      if realnd - first + 1 + e10 > 77 then error(45)
+      else if realnd - first + 1 + e10 < -80 then zero := true;
+   c0 := 0;
+   c1 := 0;
+   c2 := 0;
+   c3 := 0;
+   if not zero then begin
+      bnset(num, 0);
+      for i := first to realnd do bnmuladd(num, 10, realdig[i]);
+      bnset(den, 1);
+      if e10 >= 0 then
+         for i := 1 to e10 do bnmuladd(num, 10, 0)
+      else
+         for i := 1 to -e10 do bnmuladd(den, 10, 0);
+      { the quotient num / den * 2^s has 61 or 62 bits }
+      s := 61 - (bnbits(num) - bnbits(den));
+      if s > 0 then
+         for i := 1 to s do bnmuladd(num, 2, 0)
+      else
+         for i := 1 to -s do bnmuladd(den, 2, 0);
+      for i := 1 to 63 do bnmuladd(den, 2, 0);
+      for i := 63 downto 0 do begin
+         if bncmp(num, den) >= 0 then begin
+            bnsub(num, den);
+            q[i] := true
+         end else
+            q[i] := false;
+         bnshr1(den)
+      end;
+      q[64] := false;
+      sticky := num.n > 0;
+      l := 64;
+      while not q[l] do l := l - 1;
+      l := l + 1;
+      { the value is q * 2^-s, of l - s bits before the binary point; the
+        fraction keeps 53 to 56 of them, t (a multiple of 4) is the binary
+        exponent of its lowest bit, m the bits of q dropped }
+      t := -4 * fdiv(-(l - s - 56), 4);
+      m := t + s;
+      for i := 0 to 55 do fb[i] := q[m + i];
+      fb[56] := false;
+      for i := 0 to m - 2 do
+         if q[i] then sticky := true;
+      up := false;
+      if q[m - 1] then
+         if sticky or fb[0] then up := true;
+      if up then begin
+         carry := true;
+         i := 0;
+         while carry and (i <= 56) do begin
+            fb[i] := not fb[i];
+            carry := not fb[i];
+            i := i + 1
+         end;
+         if fb[56] then begin
+            for i := 0 to 56 do fb[i] := false;
+            fb[52] := true;
+            t := t + 4
+         end
+      end;
+      x := t div 4 + 78;
+      if x > 127 then error(45);
+      if x >= 0 then begin
+         p := 1;
+         for i := 0 to 15 do begin
+            if fb[i] then c0 := c0 + p;
+            if fb[i + 16] then c1 := c1 + p;
+            if fb[i + 32] then c2 := c2 + p;
+            p := p * 2
+         end;
+         p := 1;
+         for i := 48 to 55 do begin
+            if fb[i] then c3 := c3 + p;
+            p := p * 2
+         end;
+         c3 := c3 + x * 256;
+         if neg then c3 := c3 + 32768
+      end
+   end;
+   gcreal := newreal(c0, c1, c2, c3)
+end;
+
+{ real constant i negated }
+function gcrealneg(i: integer): integer;
+var
+   c3: integer;
+begin
+   c3 := reals[i].c3;
+   if c3 >= 32768 then c3 := c3 - 32768
+   else if (c3 <> 0) or (reals[i].c2 <> 0) or (reals[i].c1 <> 0) or
+           (reals[i].c0 <> 0) then c3 := c3 + 32768;
+   gcrealneg := newreal(reals[i].c0, reals[i].c1, reals[i].c2, c3)
+end;
+
+{ the integer v as a real constant.  The digits of a real literal the
+  scanner has read and the parser not yet used are kept }
+function gcrealint(v: integer): integer;
+var
+   neg: boolean;
+   k, i, savend: integer;
+   tmp: array [1..12] of integer;
+   save: array [1..maxidlen] of integer;
+begin
+   savend := realnd;
+   for i := 1 to realnd do save[i] := realdig[i];
+   neg := v < 0;
+   k := 0;
+   repeat
+      k := k + 1;
+      tmp[k] := abs(v mod 10);
+      v := v div 10
+   until v = 0;
+   realnd := k;
+   for i := 1 to k do realdig[i] := tmp[k + 1 - i];
+   gcrealint := gcreal(neg, 0);
+   realnd := savend;
+   for i := 1 to savend do realdig[i] := save[i]
+end;
+
+{ the EBCDIC code (code page 037) of host character c: through a table
+  made from the host's own characters, so the same source gives the same
+  codes on an ASCII host and on MVS }
+procedure initebc;
+var
+   s: packed array [1..95] of char;
+   code: array [1..95] of integer;
+   c: char;
+   i: integer;
+   procedure run(from, n, base: integer);
+   var
+      k: integer;
+   begin
+      for k := 0 to n - 1 do code[from + k] := base + k
+   end;
+begin
+   s := ' !"#$%&''()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abcdefghijklmnopqrstuvwxyz{|}~';
+   code[1] := 64;  code[2] := 90;  code[3] := 127; code[4] := 123;
+   code[5] := 91;  code[6] := 108; code[7] := 80;  code[8] := 125;
+   code[9] := 77;  code[10] := 93; code[11] := 92; code[12] := 78;
+   code[13] := 107; code[14] := 96; code[15] := 75; code[16] := 97;
+   run(17, 10, 240);
+   code[27] := 122; code[28] := 94; code[29] := 76; code[30] := 126;
+   code[31] := 110; code[32] := 111; code[33] := 124;
+   run(34, 9, 193); run(43, 9, 209); run(52, 8, 226);
+   code[60] := 186; code[61] := 224; code[62] := 187; code[63] := 176;
+   code[64] := 109; code[65] := 121;
+   run(66, 9, 129); run(75, 9, 145); run(84, 8, 162);
+   code[92] := 192; code[93] := 79; code[94] := 208; code[95] := 161;
+   for c := chr(0) to chr(255) do ebc[c] := ord(c);
+   for i := 1 to 95 do ebc[s[i]] := code[i]
+end;
+
+function gchar(c: char): integer;
+begin
+   gchar := ebc[c]
+end;
+
+function galign(n: integer): integer;
+begin
+   galign := (n + 3) div 4 * 4
+end;
+
+{ ------------------------------------------------------------- slots }
+
+function physg(j: integer): integer;
+begin
+   physg := 2 + j mod ngpr
+end;
+
+function physf(j: integer): integer;
+begin
+   physf := 16 + 2 * (j mod nfpr)
+end;
+
+{ the frame displacement of slot i's home }
+function homed(i: integer): integer;
+begin
+   homed := bias + offspill - 8 * i
+end;
+
+{ the slot holding general (or floating) number j }
+function slotidx(f: boolean; j: integer): integer;
+var
+   i, s: integer;
+begin
+   s := -1;
+   for i := 0 to rh - 1 do
+      if slotf[i] = f then
+         if slotj[i] = j then s := i;
+   slotidx := s
+end;
+
+procedure spill(f: boolean; j: integer);
+var
+   s: integer;
+begin
+   s := slotidx(f, j);
+   if f then rx('STD     ', physf(j) - 16, homed(s), 0, 10)
+   else rx('ST      ', physg(j), homed(s), 0, 10)
+end;
+
+procedure reload(f: boolean; j: integer);
+var
+   s: integer;
+begin
+   s := slotidx(f, j);
+   if f then rx('LD      ', physf(j) - 16, homed(s), 0, 10)
+   else rx('L       ', physg(j), homed(s), 0, 10)
+end;
+
+function getreg: integer;
+begin
+   if rh = maxslot then error(37);
+   if ng >= ngpr then spill(false, ng - ngpr);
+   slotf[rh] := false;
+   slotj[rh] := ng;
+   rh := rh + 1;
+   ng := ng + 1;
+   getreg := physg(ng - 1)
+end;
+
+{ a floating slot (named for SLOW-32's even-odd pair) }
+function getpair: integer;
+begin
+   if rh = maxslot then error(37);
+   if nf >= nfpr then spill(true, nf - nfpr);
+   slotf[rh] := true;
+   slotj[rh] := nf;
+   rh := rh + 1;
+   nf := nf + 1;
+   getpair := physf(nf - 1)
+end;
+
+{ free the top slot, whatever register it is handed; a register below 2
+  is no slot }
+procedure freereg(r: integer);
+begin
+   if r >= 2 then begin
+      rh := rh - 1;
+      if slotf[rh] then begin
+         nf := nf - 1;
+         if nf >= nfpr then reload(true, nf - nfpr)
+      end else begin
+         ng := ng - 1;
+         if ng >= ngpr then reload(false, ng - ngpr)
+      end
+   end
+end;
+
+procedure freepair(r: integer);
+begin
+   freereg(r)
+end;
+
+function isreal(var x: item): boolean;
+begin
+   isreal := typs[x.typ].form = freal
+end;
+
+procedure gfreeval(var x: item);
+begin
+   if (x.mode = mind) or (x.mode = mreg) then freereg(x.r)
+end;
+
+procedure gfree(var x: item);
+begin
+   gfreeval(x)
+end;
+
+procedure gstatement;
+begin
+   rh := 0;
+   ng := 0;
+   nf := 0
+end;
+
+{ ---------------------------------------------------------- addressing }
+
+{ the frame register of level l into a register: 10 if it is ours, else
+  the static links walked into s }
+function framereg(l, s: integer): integer;
+var
+   k: integer;
+begin
+   if l = level then
+      framereg := 10
+   else begin
+      rx('L       ', s, bias + offsl, 0, 10);
+      for k := 1 to level - l - 1 do rx('L       ', s, bias + offsl, 0, s);
+      framereg := s
+   end
+end;
+
+{ the address constant of label n into register s }
+procedure acon(s: integer; c: char; n: integer);
+begin
+   wop('L       ');
+   writeln(obj, s:1, ',=A(', c, n:1, ')');
+   pc := pc + 8
+end;
+
+{ b and d such that d(b) addresses x, d in 0..4095; s is the scratch
+  register to use if one is needed (1, 14 or 15).  x is a variable:
+  mglob, mlocal, mind, mtemp or mstk }
+procedure addrof(var x: item; s: integer; var b, d: integer);
+begin
+   if x.mode = mglob then begin
+      acon(s, 'G', x.adr);
+      b := s;
+      d := 0
+   end else if x.mode = mlocal then begin
+      b := framereg(x.lev, s);
+      d := bias + x.adr
+   end else if x.mode = mind then begin
+      b := x.r;
+      d := x.adr
+   end else if x.mode = mtemp then begin
+      b := 9;
+      d := depth - x.adr
+   end else begin { mstk }
+      rx('L       ', s, depth - x.lev, 0, 9);
+      b := s;
+      d := x.adr
+   end;
+   if (d < 0) or (d > 4095) then begin
+      if b = s then rf('A       ', s, d)
+      else begin
+         rf('L       ', s, d);
+         rr('AR      ', s, b)
+      end;
+      b := s;
+      d := 0
+   end
+end;
+
+{ the address of x into register r }
+procedure gaddrto(r: integer; var x: item);
+var
+   b, d: integer;
+begin
+   addrof(x, r, b, d);
+   if (b <> r) or (d <> 0) then rx('LA      ', r, d, 0, b)
+end;
+
+{ x's address in a slot of its own (mind's register is reused) }
+procedure gaddr(var x: item);
+var
+   r: integer;
+begin
+   if x.mode = mind then begin
+      if x.adr <> 0 then gaddrto(x.r, x)
+   end else begin
+      r := getreg;
+      gaddrto(r, x);
+      x.r := r
+   end;
+   x.mode := mreg
+end;
+
+{ the address of label n (a G label) into register r: the address of a
+  static item }
+procedure gla(r, n: integer);
+begin
+   acon(r, 'G', n)
+end;
+
+{ the data label of real constant i: reals are loaded from literals }
+procedure wreal(i: integer);
+var
+   p: array [1..4] of integer;
+   k, j, h: integer;
+   hex: packed array [1..16] of char;
+begin
+   hex := '0123456789ABCDEF';
+   p[1] := reals[i].c3;
+   p[2] := reals[i].c2;
+   p[3] := reals[i].c1;
+   p[4] := reals[i].c0;
+   write(obj, '=X''');
+   for k := 1 to 4 do begin
+      h := 4096;
+      for j := 1 to 4 do begin
+         write(obj, hex[p[k] div h mod 16 + 1]);
+         h := h div 16
+      end
+   end;
+   write(obj, '''')
+end;
+
+{ a real x into a floating slot }
+procedure grealload(var x: item);
+var
+   f, b, d: integer;
+begin
+   if x.mode = mconst then begin
+      f := getpair;
+      wop('LD      ');
+      write(obj, f - 16:1, ',');
+      wreal(x.val);
+      writeln(obj);
+      pc := pc + 12
+   end else if x.mode = mind then begin
+      addrof(x, 1, b, d);
+      if b = x.r then begin
+         rr('LR      ', 1, b);
+         b := 1
+      end;
+      freereg(x.r);
+      f := getpair;
+      rx('LD      ', f - 16, d, 0, b)
+   end else begin
+      f := getpair;
+      addrof(x, 1, b, d);
+      rx('LD      ', f - 16, d, 0, b)
+   end;
+   x.r := f;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ x into a slot }
+procedure gload(var x: item);
+var
+   r, b, d: integer;
+begin
+   if isreal(x) and (x.mode <> mreg) then
+      grealload(x)
+   else if x.mode = mconst then begin
+      r := getreg;
+      loadimm(r, x.val);
+      x.r := r
+   end else if x.mode <> mreg then begin
+      if x.mode = mind then r := x.r else r := getreg;
+      addrof(x, 1, b, d);
+      if x.pk then begin
+         rx('IC      ', r, d, 0, b);
+         rf('N       ', r, 255)
+      end else
+         rx('L       ', r, d, 0, b);
+      x.r := r
+   end;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ x is a variable parameter's slot: make it the variable }
+procedure gderef(var x: item);
+var
+   t: integer;
+begin
+   t := x.typ;
+   x.typ := tnil;
+   gload(x);
+   x.typ := t;
+   x.mode := mind;
+   x.adr := 0
+end;
+
+{ x := y, reals }
+procedure grealstore(var x, y: item);
+var
+   b, d: integer;
+begin
+   gload(y);
+   addrof(x, 1, b, d);
+   rx('STD     ', y.r - 16, d, 0, b);
+   freereg(y.r);
+   if x.mode = mind then freereg(x.r)
+end;
+
+{ x := y, freeing what both held }
+procedure gstore(var x, y: item);
+var
+   r, b, d: integer;
+begin
+   if isreal(x) then
+      grealstore(x, y)
+   else begin
+      gload(y);
+      r := y.r;
+      addrof(x, 1, b, d);
+      if x.pk then rx('STC     ', r, d, 0, b)
+      else rx('ST      ', r, d, 0, b);
+      freereg(r);
+      if x.mode = mind then freereg(x.r)
+   end
+end;
+
+{ -------------------------------------------------------------- operators }
+
+{ r := 1 if the condition code is in mask, else 0 }
+procedure gcondval(r, mask: integer);
+begin
+   rx('LA      ', r, 1, 0, 0);
+   wop('BC      ');
+   writeln(obj, mask:1, ',*+6');
+   pc := pc + 4;
+   rr('SLR     ', r, r)
+end;
+
+{ the branch mask for a relation, after a compare of left with right }
+function relmask(op: symbol): integer;
+begin
+   if op = seql then relmask := 8
+   else if op = sneq then relmask := 7
+   else if op = slss then relmask := 4
+   else if op = sleq then relmask := 13
+   else if op = sgtr then relmask := 2
+   else relmask := 11
+end;
+
+{ a run-time error unless lo <= register r <= hi; R1 is the scratch }
+procedure chkreg(r, lo, hi: integer);
+var
+   wide: boolean;
+begin
+   wide := false;
+   if lo < 0 then
+      if hi > maxint + lo - 1 then wide := true;
+   if wide then begin
+      rf('C       ', r, lo);
+      gerrunless(11, 5);
+      rf('C       ', r, hi);
+      gerrunless(13, 5)
+   end else if lo = 0 then begin
+      rf('CL      ', r, hi);
+      gerrunless(13, 5)
+   end else begin
+      rr('LR      ', 1, r);
+      addimm(1, -lo);
+      rf('CL      ', 1, hi - lo);
+      gerrunless(13, 5)
+   end
+end;
+
+{ a run-time error unless lo <= x <= hi; x loaded, and kept }
+procedure gcheck(var x: item; lo, hi: integer);
+begin
+   chkreg(x.r, lo, hi)
+end;
+
+{ r := r - lo, then the error code unless 0 <= r < n }
+procedure grange(r, lo, n, code: integer);
+begin
+   if lo <> 0 then addimm(r, -lo);
+   rf('CL      ', r, n);
+   gerrunless(4, code)
+end;
+
+{ x := x * y in register x, y a register; overflow is an error }
+procedure gmul(xr, yr: integer);
+begin
+   rr('LR      ', 1, xr);
+   rr('MR      ', 0, yr);
+   sh('SLDA    ', 0, 32);
+   gerrunless(14, 19);
+   rr('LR      ', xr, 0)
+end;
+
+{ x := x op y, both integers or both booleans.  When x is in a register
+  and y is not, y is loaded above it; otherwise x goes above y, and the
+  result moves down into y's register. }
+procedure gop(op: symbol; var x, y: item);
+var
+   swapped: boolean;
+begin
+   if (x.mode = mreg) and (y.mode = mconst) and
+      ((op = splus) or (op = sminus)) then begin
+      if y.val <> 0 then begin
+         if op = splus then rf('A       ', x.r, y.val)
+         else rf('S       ', x.r, y.val);
+         gerrunless(14, 19)
+      end
+   end else begin
+      swapped := x.mode <> mreg;
+      gload(y);
+      if swapped then gload(x);
+      if op = sdiv then begin
+         rr('LTR     ', y.r, y.r);
+         gerrunless(7, 3);
+         rr('LR      ', 1, x.r);
+         sh('SRDA    ', 0, 32);
+         rr('DR      ', 0, y.r);
+         rr('LR      ', x.r, 1)
+      end else if op = smod then begin
+         rr('LTR     ', y.r, y.r);
+         gerrunless(2, 2);
+         rr('LR      ', 1, x.r);
+         sh('SRDA    ', 0, 32);
+         rr('DR      ', 0, y.r);
+         rr('LTR     ', 0, 0);
+         wop('BC      ');
+         writeln(obj, '11,*+6');
+         pc := pc + 4;
+         rr('AR      ', 0, y.r);
+         rr('LR      ', x.r, 0)
+      end else if op = splus then begin
+         rr('AR      ', x.r, y.r);
+         gerrunless(14, 19)
+      end else if op = sminus then begin
+         rr('SR      ', x.r, y.r);
+         gerrunless(14, 19)
+      end else if op = sstar then
+         gmul(x.r, y.r)
+      else if op = sand then
+         rr('NR      ', x.r, y.r)
+      else if op = sor then
+         rr('OR      ', x.r, y.r)
+      else begin
+         rr('CR      ', x.r, y.r);
+         gcondval(x.r, relmask(op))
+      end;
+      if swapped then begin
+         rr('LR      ', y.r, x.r);
+         freereg(x.r);
+         x.r := y.r
+      end else
+         freereg(y.r)
+   end;
+   x.mode := mreg
+end;
+
+procedure gneg(var x: item);
+begin
+   gload(x);
+   rr('LCR     ', x.r, x.r);
+   gerrunless(14, 19)
+end;
+
+procedure gnot(var x: item);
+begin
+   gload(x);
+   rf('X       ', x.r, 1)
+end;
+
+procedure gabs(var x: item);
+begin
+   gload(x);
+   rr('LPR     ', x.r, x.r);
+   gerrunless(14, 19)
+end;
+
+procedure gsqr(var x: item);
+begin
+   gload(x);
+   gmul(x.r, x.r)
+end;
+
+procedure godd(var x: item);
+begin
+   gload(x);
+   rf('N       ', x.r, 1)
+end;
+
+{ succ and pred: x + v, which must stay in lo..hi (integer: must fit) }
+procedure gaddconst(var x: item; v: integer; int: boolean; lo, hi: integer);
+begin
+   gload(x);
+   rf('A       ', x.r, v);
+   if int then gerrunless(14, 19)
+   else gcheck(x, lo, hi)
+end;
+
+{ ------------------------------------------------------------------ jumps }
+
+{ to lab unless x (a boolean) is true; x is freed before the branch, so
+  that the branch leaves the slots as its target has them }
+procedure gfjump(var x: item; lab: integer);
+begin
+   if x.mode = mconst then begin
+      if x.val = 0 then gjump(lab)
+   end else begin
+      gload(x);
+      rr('LTR     ', x.r, x.r);
+      freereg(x.r);
+      bc(8, lab)
+   end
+end;
+
+procedure gbackfjump(var x: item; lab, labpc: integer);
+begin
+   gfjump(x, lab)
+end;
+
+{ case: to lab if register r holds v }
+procedure gcasetest(r, v, lab: integer);
+begin
+   rf('C       ', r, v);
+   bc(8, lab)
+end;
+
+procedure gcaseerror;
+begin
+   grterror(1)
+end;
+
+{ for: x the control variable, a the initial value and b the final, both
+  loaded, b above a.  Skips to lend if the loop runs no times; else sets x.
+  The final value goes in a stack slot (a becomes it), so the loop holds no
+  register: the branch back and the branches out leave the slots alone. }
+procedure gforbegin(var x, a, b: item; up: boolean; lend: integer;
+                    check: boolean; lo, hi: integer);
+var
+   bb, d, k: integer;
+begin
+   rf('S       ', 9, 4);
+   depth := depth + 4;
+   rx('ST      ', b.r, 0, 0, 9);
+   rr('LR      ', 15, a.r);
+   rr('LR      ', 14, b.r);
+   rr('CR      ', a.r, b.r);
+   freereg(b.r);
+   freereg(a.r);
+   k := 2;
+   if not up then k := 4;
+   bc(k, lend);
+   if check then begin
+      chkreg(15, lo, hi);
+      chkreg(14, lo, hi)
+   end;
+   addrof(x, 1, bb, d);
+   rx('ST      ', 15, d, 0, bb);
+   a.mode := mtemp;
+   a.adr := depth;
+   a.r := 0
+end;
+
+{ for, after the body: the control variable stepped, unless it has reached
+  the final value }
+procedure gforend(var x, a: item; up: boolean; ltop, lend: integer);
+var
+   b, d: integer;
+begin
+   addrof(x, 1, b, d);
+   rx('L       ', 15, d, 0, b);
+   rx('C       ', 15, depth - a.adr, 0, 9);
+   bc(8, lend);
+   if up then rf('A       ', 15, 1) else rr('BCTR    ', 15, 0);
+   rx('ST      ', 15, d, 0, b);
+   gjump(ltop);
+   glabel(lend)
+end;
+
+{ ------------------------------------------------------------------ calls }
+
+{ slot i (general or floating) into storage at d(b): from its register,
+  or from its home when it has been spilled }
+procedure slotto(i, d, b: integer);
+var
+   j: integer;
+begin
+   j := slotj[i];
+   if slotf[i] then begin
+      if j >= nf - nfpr then rx('STD     ', physf(j) - 16, d, 0, b)
+      else ss('MVC     ', d, 8, b, homed(i), 10)
+   end else begin
+      if j >= ng - ngpr then rx('ST      ', physg(j), d, 0, b)
+      else ss('MVC     ', d, 4, b, homed(i), 10)
+   end
+end;
+
+{ the bytes slot i takes in storage }
+function slotsize(i: integer): integer;
+begin
+   if slotf[i] then slotsize := 8 else slotsize := 4
+end;
+
+{ before a Pascal call: push the slots in use; save is where their kinds
+  are kept, mark the stack's depth after }
+procedure gspill(var save, mark: integer);
+var
+   i, n, off: integer;
+begin
+   n := 0;
+   for i := 0 to rh - 1 do n := n + slotsize(i);
+   if savtop + rh + 1 > 200 then error(37);
+   if n > 0 then begin
+      rf('S       ', 9, n);
+      depth := depth + n;
+      off := 0;
+      for i := 0 to rh - 1 do begin
+         slotto(i, off, 9);
+         off := off + slotsize(i)
+      end
+   end;
+   for i := 0 to rh - 1 do begin
+      savtop := savtop + 1;
+      savk[savtop] := ord(slotf[i])
+   end;
+   savtop := savtop + 1;
+   savk[savtop] := rh;
+   save := savtop;
+   mark := depth;
+   gstatement
+end;
+
+{ the stack as it was at mark: set temporaries made since are gone }
+procedure grelease(mark: integer);
+begin
+   if depth > mark then begin
+      rx('LA      ', 9, depth - mark, 0, 9);
+      depth := mark
+   end
+end;
+
+function gtempmark: integer;
+begin
+   gtempmark := depth
+end;
+
+{ a set temporary, uninitialised }
+procedure gtemp(var x: item);
+begin
+   rf('S       ', 9, setsize);
+   depth := depth + setsize;
+   x.mode := mtemp;
+   x.adr := depth;
+   x.r := 0;
+   x.pk := false
+end;
+
+{ the static link for a routine whose body is at level body, into R0 }
+procedure gstatlink(body: integer);
+var
+   k: integer;
+begin
+   if level = body - 1 then
+      rr('LR      ', 0, 10)
+   else begin
+      rx('L       ', 1, bias + offsl, 0, 10);
+      for k := 1 to level - body do rx('L       ', 1, bias + offsl, 0, 1);
+      rr('LR      ', 0, 1)
+   end
+end;
+
+{ the argument words, the slots in use, stored below the stack pointer;
+  returns their bytes }
+function gargs: integer;
+var
+   i, n, off: integer;
+begin
+   n := 0;
+   for i := 0 to rh - 1 do n := n + slotsize(i);
+   if n > 0 then begin
+      rf('S       ', 9, n);
+      off := 0;
+      for i := 0 to rh - 1 do begin
+         slotto(i, off, 9);
+         off := off + slotsize(i)
+      end
+   end;
+   gargs := n
+end;
+
+{ after a call: drop the arguments, the set temporaries the arguments
+  made, and bring back what gspill pushed }
+procedure gaftercall(n, save, mark: integer);
+var
+   i, k, off, r: integer;
+begin
+   if n > 0 then rx('LA      ', 9, n, 0, 9);
+   gstatement;
+   grelease(mark);
+   k := savk[save];
+   savtop := save - k - 1;
+   off := 0;
+   for i := 0 to k - 1 do begin
+      if savk[savtop + 1 + i] = 1 then begin
+         r := getpair;
+         rx('LD      ', r - 16, off, 0, 9);
+         off := off + 8
+      end else begin
+         r := getreg;
+         rx('L       ', r, off, 0, 9);
+         off := off + 4
+      end
+   end;
+   if off > 0 then begin
+      rx('LA      ', 9, off, 0, 9);
+      depth := depth - off
+   end
+end;
+
+{ call the routine at label lab whose body is at level body, its argument
+  words in the slots }
+procedure gcall(lab, body, save, mark: integer);
+var
+   n: integer;
+begin
+   n := gargs;
+   gstatlink(body);
+   acon(15, 'P', lab);
+   rr('BALR    ', 14, 15);
+   gaftercall(n, save, mark)
+end;
+
+{ a function's result, into a slot }
+procedure gresult(var x: item);
+begin
+   if isreal(x) then begin
+      x.r := getpair;
+      rs('STM     ', 0, 1, cscr, 13);
+      rx('LD      ', x.r - 16, cscr, 0, 13)
+   end else begin
+      x.r := getreg;
+      rr('LR      ', x.r, 15)
+   end;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+function gresultslot: integer;
+begin
+   gresultslot := offres
+end;
+
+{ the frame offset of parameter word k of nw: above the frame's top }
+function gparadr(k, nw: integer): integer;
+begin
+   gparadr := 4 * k
+end;
+
+{ the first free frame offset below the header and the slots' homes }
+function gframestart(nw: integer): integer;
+begin
+   gframestart := offspill - 8 * maxslot
+end;
+
+function gparword(var k: integer; words: integer; real: boolean): integer;
+begin
+   gparword := k;
+   k := k + words
+end;
+
+{ the code bases: R12 at label base, R11 4K on }
+procedure gbases(c: char; base: integer);
+begin
+   rr('LR      ', 12, 15);
+   rx('LA      ', 11, 2048, 0, 12);
+   rx('LA      ', 11, 2048, 0, 11);
+   wop('USING   ');
+   writeln(obj, c, base:1, ',12,11')
+end;
+
+{ the stack pointer: f bytes below the frame's top }
+procedure gsetsp(f: integer);
+begin
+   if bias - f >= 0 then rx('LA      ', 9, bias - f, 0, 10)
+   else begin
+      rr('LR      ', 9, 10);
+      rf('S       ', 9, f - bias)
+   end
+end;
+
+procedure gprocentry(s, lab, nw, lowest: integer);
+var
+   f: integer;
+begin
+   f := -lowest;
+   f := (f + 7) div 8 * 8;
+   curframe := f;
+   curdyn := 0;
+   curbase := lab;
+   pc := 0;
+   gcomment(s);
+   write(obj, 'P', lab:1);
+   write(obj, ' ': 8 - ndigits(lab));
+   writeln(obj, 'DS    0H');
+   rr('LR      ', 1, 10);
+   rr('LR      ', 10, 9);
+   rx('S       ', 10, cbias, 0, 13);
+   rs('STM     ', 11, 14, bias - 16, 10);
+   rx('ST      ', 1, bias - 20, 0, 10);
+   rx('ST      ', 0, bias + offsl, 0, 10);
+   gbases('P', lab);
+   gsetsp(f);
+   rx('CL      ', 9, climit, 0, 13);
+   wop('BC      ');
+   writeln(obj, '10,*+10');
+   pc := pc + 4;
+   rx('L       ', 15, cstkov, 0, 13);
+   rr('BALR    ', 14, 15)
+end;
+
+{ the end of a routine: its literals, and its size checked }
+procedure gendroutine;
+begin
+   wop('LTORG   ');
+   writeln(obj);
+   wop('DROP    ');
+   writeln(obj, '12,11');
+   if pc > maxcode then error(103)
+end;
+
+procedure gprocexit(isfunc, real: boolean);
+begin
+   if real then rs('LM      ', 0, 1, bias + offres, 10)
+   else if isfunc then rx('L       ', 15, bias + offres, 0, 10);
+   rx('LA      ', 9, bias, 0, 10);
+   rs('LM      ', 10, 14, bias - 20, 10);
+   rr('BCR     ', 15, 14);
+   gendroutine
+end;
+
+{ main: PASMAIN, called by the run-time's C main as main(argc, argv).  It
+  takes a save area from the C stack as CSAVE, and p7_init gives it the
+  Pascal stack }
+procedure gmainentry(inlab, outlab: integer);
+var
+   f: integer;
+begin
+   mainlab := gnewlabel;
+   curbase := mainlab;
+   inmain := true;
+   pc := 0;
+   writeln(obj, '* the main program');
+   writeln(obj, '         ENTRY PASMAIN');
+   write(obj, 'P', mainlab:1);
+   write(obj, ' ': 8 - ndigits(mainlab));
+   writeln(obj, 'DS    0H');
+   writeln(obj, 'PASMAIN  DS    0H');
+   rs('STM     ', 14, 12, 12, 13);
+   gbases('P', mainlab);
+   rr('LR      ', 2, 1);
+   rx('L       ', 15, 76, 0, 13);
+   rx('ST      ', 13, 4, 0, 15);
+   rx('ST      ', 15, 8, 0, 13);
+   rr('LR      ', 13, 15);
+   rx('LA      ', 15, csavesz, 0, 15);
+   rx('ST      ', 15, 76, 0, 13);
+   { p7_init(argc, argv, input, output, csave, globals, their size) }
+   ss('MVC     ', cplist, 8, 13, 0, 2);
+   gla(15, inlab);
+   rx('ST      ', 15, cplist + 8, 0, 13);
+   gla(15, outlab);
+   rx('ST      ', 15, cplist + 12, 0, 13);
+   rx('ST      ', 13, cplist + 16, 0, 13);
+   wop('L       ');
+   writeln(obj, '15,=A(PASGLOB)');
+   pc := pc + 8;
+   rx('ST      ', 15, cplist + 20, 0, 13);
+   wop('L       ');
+   writeln(obj, '15,=A(GLOBSIZE)');
+   pc := pc + 8;
+   rx('ST      ', 15, cplist + 24, 0, 13);
+   callc('p7_init ');
+   { the main program's frame: the header and the slots' homes }
+   rr('LR      ', 9, 15);
+   rr('LR      ', 10, 9);
+   rx('S       ', 10, cbias, 0, 13);
+   f := -gframestart(0);
+   curframe := f;
+   curdyn := 0;
+   gsetsp(f)
+end;
+
+procedure gmainexit;
+begin
+   callc('p7_done ');
+   rx('L       ', 13, 4, 0, 13);
+   rs('LM      ', 14, 12, 12, 13);
+   rr('SLR     ', 15, 15);
+   rr('BCR     ', 15, 14);
+   gendroutine;
+   inmain := false
+end;
+
+{ a program-level variable of size bytes; its label }
+function gglobal(size: integer): integer;
+var
+   n: integer;
+begin
+   n := gnewlabel;
+   writeln(obj, 'PASGLOB  CSECT');
+   write(obj, 'G', n:1);
+   write(obj, ' ': 8 - ndigits(n));
+   writeln(obj, 'DS    0D');
+   wop('DS      ');
+   writeln(obj, size:1, 'X');
+   writeln(obj, 'PASCODE  CSECT');
+   globsize := globsize + (size + 7) div 8 * 8;
+   gglobal := n
+end;
+
+{ live floating slots are saved around a call into C, which may use the
+  floating registers }
+procedure fsave(isload: boolean);
+var
+   i, j: integer;
+begin
+   for i := 0 to rh - 1 do
+      if slotf[i] then begin
+         j := slotj[i];
+         if j >= nf - nfpr then
+            if isload then rx('LD      ', physf(j) - 16, homed(i), 0, 10)
+            else rx('STD     ', physf(j) - 16, homed(i), 0, 10)
+      end
+end;
+
+{ call run-time routine o, its parameter list built; the floating slots
+  kept }
+procedure gcallrt(o: opname);
+begin
+   fsave(false);
+   callc(o);
+   fsave(true)
+end;
+
+{ parameter word k of a run-time call: register r }
+procedure parg(k, r: integer);
+begin
+   rx('ST      ', r, cplist + 4 * k, 0, 13)
+end;
+
+{ parameter word k: the constant v }
+procedure pargimm(k, v: integer);
+begin
+   loadimm(15, v);
+   parg(k, 15)
+end;
+
+{ parameter word k: the address of x }
+procedure pargadr(k: integer; var x: item);
+begin
+   gaddrto(15, x);
+   parg(k, 15)
+end;
+
+{ parameter words k and k+1: the real in floating register r }
+procedure pargreal(k, r: integer);
+begin
+   rx('STD     ', r - 16, cplist + 4 * k, 0, 13)
+end;
+
+{ call run-time routine o with the top n slots as its arguments }
+procedure gcallrtn(o: opname; n: integer);
+var
+   i: integer;
+begin
+   for i := 0 to n - 1 do parg(i, physg(slotj[rh - n + i]));
+   gcallrt(o);
+   for i := 1 to n do freereg(2)
+end;
+
+procedure ginit;
+begin
+   initebc;
+   gstatement;
+   savtop := 0;
+   labcnt := 0;
+   pc := 0;
+   depth := 0;
+   curdyn := 0;
+   inmain := false;
+   globsize := 0;
+   writeln(obj, '* pasc370: ISO 7185 Pascal for S/370');
+   writeln(obj, 'PASCODE  CSECT');
+   writeln(obj, '         ENTRY P7@GO');
+   writeln(obj, 'P7@GO    DS    0H');
+   writeln(obj, '         USING *,15');
+   writeln(obj, '         L     15,=V(@@CRT0)');
+   writeln(obj, '         BR    15');
+   writeln(obj, '         LTORG');
+   writeln(obj, '         DROP  15')
+end;
+
+{ ------------------------------------------------------ structures, sets }
+
+{ an address in frame word off of this block: o r,off }
+procedure frx(o: opname; r, off: integer);
+begin
+   if (bias + off >= 0) and (bias + off <= 4095) then
+      rx(o, r, bias + off, 0, 10)
+   else begin
+      rf('L       ', 14, bias + off);
+      rx(o, r, 0, 14, 10)
+   end
+end;
+
+{ n bytes from the address in R1 to the address in R14 }
+procedure gmove(n: integer);
+begin
+   if n <= 0 then
+   else if n <= 256 then ss('MVC     ', 0, n, 14, 0, 1)
+   else begin
+      rr('LR      ', 0, 1);
+      rf('L       ', 15, n);
+      rr('LR      ', 1, 15);
+      rr('MVCL    ', 14, 0)
+   end
+end;
+
+{ x := y, n bytes, both addressable; frees what they held }
+procedure gcopy(var x, y: item; n: integer);
+begin
+   gaddrto(14, x);
+   gaddrto(1, y);
+   gmove(n);
+   gfree(y);
+   gfree(x)
+end;
+
+{ a structured value parameter: copy what its slot points at into the frame }
+procedure gcopyin(slot, local, n: integer);
+begin
+   frx('LA      ', 14, local);
+   frx('L       ', 1, slot);
+   gmove(n)
+end;
+
+procedure gselectable(var x: item);
+begin
+   if (x.mode = mglob) or (x.mode = mtemp) or
+      ((x.mode = mlocal) and (x.lev <> level)) then begin
+      gaddr(x);
+      x.mode := mind;
+      x.adr := 0
+   end
+end;
+
+{ register r := r * n }
+procedure gscale(r, n: integer);
+var
+   k, sh2: integer;
+begin
+   if n > 1 then begin
+      k := 1;
+      sh2 := 0;
+      while k < n do begin
+         k := k * 2;
+         sh2 := sh2 + 1
+      end;
+      if k = n then sh('SLL     ', r, sh2)
+      else if n < 32768 then begin
+         wop('MH      ');
+         writeln(obj, r:1, ',=H''', n:1, '''');
+         pc := pc + 6
+      end else begin
+         rr('LR      ', 1, r);
+         rf('M       ', 0, n);
+         rr('LR      ', r, 1)
+      end
+   end
+end;
+
+{ x := the element whose offset is in i's register }
+procedure gelement(var x, i: item);
+begin
+   if x.mode = mind then begin
+      rr('AR      ', x.r, i.r);
+      freereg(i.r)
+   end else begin
+      gaddrto(1, x);
+      rr('AR      ', i.r, 1);
+      x.mode := mind;
+      x.r := i.r;
+      x.adr := 0
+   end
+end;
+
+procedure gindex(var x, i: item; lo, hi, n: integer; pk: boolean);
+begin
+   if i.mode = mconst then begin
+      if (i.val < lo) or (i.val > hi) then error(53);
+      gselectable(x);
+      x.adr := x.adr + (i.val - lo) * n
+   end else begin
+      gload(i);
+      grange(i.r, lo, hi - lo + 1, 4);
+      gscale(i.r, n);
+      gelement(x, i)
+   end;
+   x.pk := pk
+end;
+
+{ ------------------------------------------------- conformant arrays }
+
+{ a bound word (mlocal), a constant, or a value in a register, into
+  register d: 1 or 15 }
+procedure gscratch(d: integer; var b: item);
+var
+   r: integer;
+begin
+   if b.mode = mconst then loadimm(d, b.val)
+   else if b.mode = mreg then rr('LR      ', d, b.r)
+   else begin
+      r := framereg(b.lev, d);
+      if (bias + b.adr >= 0) and (bias + b.adr <= 4095) then
+         rx('L       ', d, bias + b.adr, 0, r)
+      else begin
+         rf('L       ', 14, bias + b.adr);
+         rx('L       ', d, 0, 14, r)
+      end
+   end
+end;
+
+procedure gspan(var s, lo, hi: item);
+var
+   r: integer;
+begin
+   if (lo.mode = mconst) and (hi.mode = mconst) then begin
+      s.mode := mconst;
+      s.val := hi.val - lo.val
+   end else begin
+      r := getreg;
+      gscratch(1, lo);
+      gscratch(15, hi);
+      rr('SR      ', 15, 1);
+      rr('LR      ', r, 15);
+      s.mode := mreg;
+      s.r := r
+   end;
+   s.typ := tint;
+   s.pk := false
+end;
+
+procedure gcsize(var s, lo, hi, st: item; rnd: boolean);
+var
+   r: integer;
+begin
+   if st.mode = mreg then r := st.r else r := getreg;
+   gscratch(1, lo);
+   gscratch(15, hi);
+   rr('SR      ', 15, 1);
+   rf('A       ', 15, 1);
+   if st.mode = mreg then begin
+      rr('LR      ', 1, 15);
+      rr('MR      ', 0, r);
+      rr('LR      ', r, 1)
+   end else if st.val = 1 then
+      rr('LR      ', r, 15)
+   else begin
+      rr('LR      ', 1, 15);
+      rf('M       ', 0, st.val);
+      rr('LR      ', r, 1)
+   end;
+   if rnd then begin
+      rf('A       ', r, 3);
+      rf('N       ', r, -4)
+   end;
+   s.mode := mreg;
+   s.r := r;
+   s.typ := tint;
+   s.pk := false
+end;
+
+procedure gcindex(var x, i, lo, hi, span, st: item; pk: boolean);
+begin
+   gscratch(1, lo);
+   rr('SR      ', i.r, 1);
+   gscratch(15, hi);
+   rr('SR      ', 15, 1);
+   if (span.mode <> mconst) or (span.val <> 0) then begin
+      if span.mode = mconst then addimm(15, -span.val)
+      else rr('SR      ', 15, span.r);
+      rr('LTR     ', 15, 15);
+      gerrunless(10, 4)
+   end;
+   rr('CLR     ', i.r, 15);
+   gerrunless(12, 4);
+   if st.mode = mconst then gscale(i.r, st.val)
+   else begin
+      rr('LR      ', 1, i.r);
+      rr('MR      ', 0, st.r);
+      rr('LR      ', i.r, 1);
+      freereg(st.r)
+   end;
+   gelement(x, i);
+   x.pk := pk
+end;
+
+{ x := y, n bytes, n in the slot on top (or a constant) }
+procedure gcopyv(var x, y, n: item);
+begin
+   if n.mode = mconst then begin
+      gaddrto(14, x);
+      gaddrto(1, y);
+      gmove(n.val)
+   end else begin
+      gaddrto(14, x);
+      gaddrto(1, y);
+      rr('LR      ', 0, 1);
+      rr('LR      ', 15, n.r);
+      rr('LR      ', 1, 15);
+      rr('MVCL    ', 14, 0);
+      freereg(n.r)
+   end;
+   gfree(y);
+   gfree(x)
+end;
+
+{ a value conformant array: n bytes (in the slot on top, freed) copied
+  from where its slot points to below the stack pointer; the slot then
+  points at the copy }
+procedure gconfin(slot: integer; var n: item);
+begin
+   rr('LR      ', 15, n.r);
+   rf('A       ', 15, 7);
+   rf('N       ', 15, -8);
+   rr('SR      ', 9, 15);
+   rr('LR      ', 14, 9);
+   frx('L       ', 0, slot);
+   rr('LR      ', 15, n.r);
+   rr('LR      ', 1, 15);
+   rr('MVCL    ', 14, 0);
+   frx('ST      ', 9, slot);
+   freereg(n.r)
+end;
+
+procedure gdynbase(slot: integer);
+begin
+   frx('ST      ', 9, slot);
+   curdyn := slot
+end;
+
+{ pack and unpack: as gpack, the number of elements span + 1 }
+procedure gpackv(var src, dst, span: item; ss2, ds: integer);
+begin
+   pargadr(0, src);
+   pargadr(1, dst);
+   if span.mode = mconst then pargimm(2, span.val + 1)
+   else begin
+      rr('LR      ', 15, span.r);
+      rf('A       ', 15, 1);
+      parg(2, 15)
+   end;
+   pargimm(3, ss2);
+   pargimm(4, ds);
+   gcallrt('p7_pack ');
+   if span.mode = mreg then freereg(span.r);
+   gfree(dst);
+   gfree(src)
+end;
+
+{ x := x^, x a pointer }
+procedure gderefptr(var x: item);
+begin
+   gload(x);
+   rr('LTR     ', x.r, x.r);
+   gerrunless(7, 6);
+   x.mode := mind;
+   x.adr := 0;
+   x.pk := false
+end;
+
+procedure gnew(var x: item; n: integer);
+var
+   y: item;
+begin
+   pargimm(0, n);
+   gcallrt('p7_new  ');
+   y.mode := mreg;
+   y.typ := x.typ;
+   y.r := getreg;
+   y.pk := false;
+   rr('LR      ', y.r, 15);
+   gstore(x, y)
+end;
+
+procedure gdispose(var x: item);
+begin
+   gload(x);
+   parg(0, x.r);
+   pargimm(1, symline);
+   gcallrt('p7_disp ');
+   freereg(x.r)
+end;
+
+{ start a constant in PASDATA, label G<n> }
+procedure dbegin(n: integer);
+begin
+   writeln(obj, 'PASDATA  CSECT');
+   write(obj, 'G', n:1);
+   write(obj, ' ': 8 - ndigits(n))
+end;
+
+procedure dend;
+begin
+   writeln(obj, 'PASCODE  CSECT')
+end;
+
+{ a byte v, as two hex digits }
+procedure whex(v: integer);
+var
+   hex: packed array [1..16] of char;
+begin
+   hex := '0123456789ABCDEF';
+   write(obj, hex[v div 16 + 1], hex[v mod 16 + 1])
+end;
+
+{ the string in strbuf, as data: a static item }
+procedure gstrlit(var x: item);
+var
+   n, i: integer;
+begin
+   n := gnewlabel;
+   dbegin(n);
+   for i := 1 to strlen do begin
+      if (i - 1) mod 24 = 0 then begin
+         if i > 1 then begin
+            writeln(obj, '''');
+            write(obj, '         ')
+         end;
+         write(obj, 'DC    X''')
+      end;
+      whex(gchar(strbuf[i]))
+   end;
+   if strlen = 0 then writeln(obj, 'DS    0C') else writeln(obj, '''');
+   dend;
+   x.mode := mglob;
+   x.adr := n;
+   x.r := 0;
+   x.pk := false
+end;
+
+{ a constant set, as data: a static item.  Element k is bit X'80' >>
+  (k mod 8) of byte k div 8 }
+procedure gconstset(var bits: setbits; var x: item);
+var
+   n, i, j, b, p: integer;
+begin
+   n := gnewlabel;
+   dbegin(n);
+   write(obj, 'DC    X''');
+   for i := 0 to 31 do begin
+      b := 0;
+      p := 128;
+      for j := 0 to 7 do begin
+         if bits[8 * i + j] then b := b + p;
+         p := p div 2
+      end;
+      whex(b);
+      if i = 15 then begin
+         writeln(obj, '''');
+         write(obj, '         DC    X''')
+      end
+   end;
+   writeln(obj, '''');
+   dend;
+   x.mode := mglob;
+   x.adr := n;
+   x.r := 0;
+   x.pk := false
+end;
+
+{ an SS instruction on two set operands: o x,y, 32 bytes }
+procedure setss(o: opname; var x, y: item);
+var
+   bx, dx, by, dy: integer;
+begin
+   addrof(x, 1, bx, dx);
+   addrof(y, 15, by, dy);
+   ss(o, dx, setsize, bx, dy, by)
+end;
+
+procedure gsettemp(var bits: setbits; anybits: boolean; var t: item);
+var
+   c: item;
+begin
+   if anybits then gconstset(bits, c);
+   gtemp(t);
+   if anybits then setss('MVC     ', t, c)
+   else setss('XC      ', t, t)
+end;
+
+{ the element e (loaded) into the set temporary t }
+procedure gsetadd(var t, e: item);
+var
+   b, d: integer;
+begin
+   rf('CL      ', e.r, setmax);
+   gerrunless(12, 8);
+   addrof(t, 14, b, d);
+   rr('LR      ', 1, e.r);
+   sh('SRL     ', 1, 3);
+   rx('LA      ', 1, d, 1, b);
+   rr('LR      ', 14, e.r);
+   rf('N       ', 14, 7);
+   rx('LA      ', 15, 128, 0, 0);
+   rx('SRL     ', 15, 0, 0, 14);
+   rx('STC     ', 15, cscr, 0, 13);
+   ss('OC      ', 0, 1, 1, cscr, 13);
+   freereg(e.r)
+end;
+
+{ the elements a..b (loaded, b above a) into the set temporary t }
+procedure gsetrange(var t, a, b: item);
+begin
+   pargadr(0, t);
+   parg(1, a.r);
+   parg(2, b.r);
+   pargimm(3, symline);
+   gcallrt('p7_srng ');
+   freereg(b.r);
+   freereg(a.r)
+end;
+
+{ x := x op y, sets: + - * }
+procedure gsetop(op: symbol; var x, y: item);
+var
+   t: item;
+begin
+   gtemp(t);
+   setss('MVC     ', t, x);
+   if op = splus then setss('OC      ', t, y)
+   else if op = sstar then setss('NC      ', t, y)
+   else begin
+      setss('NC      ', t, y);
+      setss('XC      ', t, x)
+   end;
+   gfree(y);
+   gfree(x);
+   t.typ := x.typ;
+   x := t
+end;
+
+{ x := x rel y, sets: = <> <= >=; a boolean in a slot }
+procedure gsetrel(op: symbol; var x, y: item);
+var
+   bx, dx, by, dy, m: integer;
+begin
+   if op = sgeq then begin
+      addrof(y, 1, bx, dx);
+      addrof(x, 15, by, dy)
+   end else begin
+      addrof(x, 1, bx, dx);
+      addrof(y, 15, by, dy)
+   end;
+   if (op = seql) or (op = sneq) then
+      ss('CLC     ', dx, setsize, bx, dy, by)
+   else begin
+      { a <= b when a * b = a }
+      ss('MVC     ', cscr, setsize, 13, dx, bx);
+      ss('NC      ', cscr, setsize, 13, dy, by);
+      ss('CLC     ', cscr, setsize, 13, dx, bx)
+   end;
+   gfree(y);
+   gfree(x);
+   x.r := getreg;
+   x.mode := mreg;
+   x.pk := false;
+   if op = sneq then m := 7 else m := 8;
+   gcondval(x.r, m)
+end;
+
+{ x := x in y; x loaded, y a set above it }
+procedure gin(var x, y: item);
+var
+   b, d, lz, le: integer;
+begin
+   addrof(y, 15, b, d);
+   lz := gnewlabel;
+   le := gnewlabel;
+   rf('CL      ', x.r, setmax);
+   bc(2, lz);
+   rr('LR      ', 1, x.r);
+   sh('SRL     ', 1, 3);
+   rr('SLR     ', 0, 0);
+   rx('IC      ', 0, d, 1, b);
+   rr('LR      ', 14, x.r);
+   rf('N       ', 14, 7);
+   rx('SLL     ', 0, 24, 0, 14);
+   sh('SRL     ', 0, 31);
+   gjump(le);
+   glabel(lz);
+   rr('SLR     ', 0, 0);
+   glabel(le);
+   gfree(y);
+   rr('LR      ', x.r, 0)
+end;
+
+{ x := x rel y, strings of n characters }
+procedure gstrrel(op: symbol; var x, y: item; n: integer);
+var
+   bx, dx, by, dy: integer;
+begin
+   if n <= 256 then begin
+      addrof(x, 1, bx, dx);
+      addrof(y, 15, by, dy);
+      ss('CLC     ', dx, n, bx, dy, by)
+   end else begin
+      gaddrto(14, x);
+      gaddrto(1, y);
+      rr('LR      ', 0, 1);
+      rf('L       ', 15, n);
+      rr('LR      ', 1, 15);
+      rr('CLCL    ', 14, 0)
+   end;
+   gfree(y);
+   gfree(x);
+   x.r := getreg;
+   x.mode := mreg;
+   x.pk := false;
+   gcondval(x.r, relmask(op))
+end;
+
+{ write(f, x: w), x a string of n characters, w loaded above x }
+procedure gwrstr(var x, w: item; n: integer; var f: item);
+begin
+   pargadr(0, x);
+   pargimm(1, n);
+   parg(2, w.r);
+   pargadr(3, f);
+   gcallrt('p7_wrs  ');
+   freereg(w.r);
+   gfree(x)
+end;
+
+{ short-circuit and/or: x (loaded) decides alone when it is false (and) or
+  true (or); the right operand's code is jumped over }
+function gshortbegin(op: symbol; var x: item): integer;
+var
+   lab: integer;
+begin
+   lab := gnewlabel;
+   rr('LTR     ', x.r, x.r);
+   if op = sand then bc(8, lab) else bc(7, lab);
+   gshortbegin := lab
+end;
+
+procedure gshortend(var x, y: item; lab: integer);
+begin
+   gload(y);
+   rr('LR      ', x.r, y.r);
+   freereg(y.r);
+   glabel(lab)
+end;
+
+{ ------------------------------------------------------------------ reals }
+
+{ the slot of x's register, or n if it holds none }
+function slotofx(var x: item; n: integer): integer;
+var
+   i, s: integer;
+begin
+   s := n;
+   if (x.mode = mreg) or (x.mode = mind) then
+      for i := 0 to rh - 1 do
+         if slotf[i] = (x.r >= 16) then
+            if slotf[i] then begin
+               if physf(slotj[i]) = x.r then
+                  if slotj[i] >= nf - nfpr then s := i
+            end else if physg(slotj[i]) = x.r then
+               if slotj[i] >= ng - ngpr then s := i;
+   if s > n then s := n;
+   slotofx := s
+end;
+
+{ free every slot from base up; then the result -- the real in FPR src,
+  or the integer in R15 -- into a slot at base }
+procedure gsettle(base: integer; var x: item; real: boolean; src: integer);
+var
+   p: integer;
+begin
+   if real then rx('STD     ', src - 16, cscr, 0, 13);
+   while rh > base do freereg(2);
+   if real then begin
+      p := getpair;
+      rx('LD      ', p - 16, cscr, 0, 13)
+   end else begin
+      p := getreg;
+      rr('LR      ', p, 15)
+   end;
+   x.r := p;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ the integer in register r as a real, into floating register f }
+procedure gfloat(f, r: integer);
+begin
+   rr('LR      ', 1, r);
+   wop('X       ');
+   writeln(obj, '1,=X''80000000''');
+   pc := pc + 8;
+   rx('ST      ', 1, cscr + 4, 0, 13);
+   wop('MVC     ');
+   writeln(obj, cscr:1, '(4,13),=X''4E000000''');
+   pc := pc + 10;
+   rx('LD      ', f - 16, cscr, 0, 13);
+   wop('SD      ');
+   writeln(obj, f - 16:1, ',=X''4E00000080000000''');
+   pc := pc + 12
+end;
+
+{ x as a real in a floating slot above everything; x an integer or a real }
+function gaspair(var x: item): integer;
+var
+   p: integer;
+begin
+   if isreal(x) then begin
+      if x.mode <> mreg then gload(x);
+      gaspair := x.r
+   end else begin
+      gload(x);
+      p := getpair;
+      gfloat(p, x.r);
+      gaspair := p
+   end
+end;
+
+procedure grealop(op: symbol; var x, y: item);
+var
+   base, px, py: integer;
+begin
+   base := slotofx(y, slotofx(x, rh));
+   px := gaspair(x);
+   py := gaspair(y);
+   if op in [splus, sminus, sstar, sslash] then begin
+      if op = splus then rr('ADR     ', px - 16, py - 16)
+      else if op = sminus then rr('SDR     ', px - 16, py - 16)
+      else if op = sstar then rr('MDR     ', px - 16, py - 16)
+      else begin
+         rr('LTDR    ', py - 16, py - 16);
+         gerrunless(7, 3);
+         rr('DDR     ', px - 16, py - 16)
+      end;
+      gsettle(base, x, true, px)
+   end else begin
+      rr('CDR     ', px - 16, py - 16);
+      gcondval(15, relmask(op));
+      gsettle(base, x, false, 15)
+   end
+end;
+
+procedure gtoreal(var x: item);
+var
+   base, p: integer;
+begin
+   base := slotofx(x, rh);
+   p := gaspair(x);
+   gsettle(base, x, true, p)
+end;
+
+procedure grealneg(var x: item);
+begin
+   gload(x);
+   rr('LCDR    ', x.r - 16, x.r - 16)
+end;
+
+{ a run-time routine of a real: o returns a real (r) or an integer }
+procedure grealcall(o: opname; var x: item; r: boolean);
+var
+   base: integer;
+begin
+   base := slotofx(x, rh);
+   gload(x);
+   pargreal(0, x.r);
+   fsave(false);
+   callc(o);
+   if r then rx('STD     ', 0, cscr + 8, 0, 13);
+   fsave(true);
+   if r then rx('LD      ', x.r - 16, cscr + 8, 0, 13)
+   else rr('LR      ', 0, 15);
+   if r then gsettle(base, x, true, x.r)
+   else begin
+      rr('LR      ', 15, 0);
+      gsettle(base, x, false, 15)
+   end
+end;
+
+{ abs, sqr, sqrt of a real: code 1, 2, 14 }
+procedure grealfn(code: integer; var x: item);
+begin
+   gload(x);
+   if code = 1 then rr('LPDR    ', x.r - 16, x.r - 16)
+   else if code = 2 then rr('MDR     ', x.r - 16, x.r - 16)
+   else grealcall('p7_sqrt ', x, true)
+end;
+
+procedure gtrunc(var x: item);
+begin
+   grealcall('p7_trunc', x, false)
+end;
+
+{ write(f, x: w: d), x a real, w and d loaded above it }
+procedure gwrreal(var x, w, d, f: item);
+begin
+   pargreal(0, x.r);
+   parg(2, w.r);
+   parg(3, d.r);
+   pargadr(4, f);
+   gcallrt('p7_wrr  ');
+   freereg(d.r);
+   freereg(w.r);
+   freepair(x.r)
+end;
+
+{ ------------------------------------------------------------------ files }
+
+procedure gfilecall(o: opname; var f: item);
+begin
+   pargadr(0, f);
+   gcallrt(o)
+end;
+
+procedure gfileopen(o: opname; var f: item; n: integer; text: boolean);
+begin
+   pargadr(0, f);
+   pargimm(1, n);
+   pargimm(2, ord(text));
+   gcallrt(o)
+end;
+
+{ x := o(f), an integer (a real if real); f keeps its register }
+procedure gfilefn(o: opname; var f, x: item; real: boolean);
+begin
+   pargadr(0, f);
+   fsave(false);
+   callc(o);
+   if real then rx('STD     ', 0, cscr + 8, 0, 13);
+   fsave(true);
+   if real then begin
+      x.r := getpair;
+      rx('LD      ', x.r - 16, cscr + 8, 0, 13)
+   end else begin
+      x.r := getreg;
+      rr('LR      ', x.r, 15)
+   end;
+   x.mode := mreg;
+   x.pk := false
+end;
+
+procedure gfbuf(var f, x: item);
+begin
+   pargadr(0, f);
+   gcallrt('p7_fbuf ');
+   x.r := getreg;
+   rr('LR      ', x.r, 15);
+   x.mode := mind;
+   x.adr := 0;
+   x.pk := false
+end;
+
+procedure gfilebuf(var x: item);
+var
+   r: integer;
+begin
+   pargadr(0, x);
+   gcallrt('p7_fbuf ');
+   if x.mode = mind then r := x.r else r := getreg;
+   rr('LR      ', r, 15);
+   x.mode := mind;
+   x.r := r;
+   x.adr := 0;
+   x.pk := false
+end;
+
+{ write routine o with the top n slots, then file f }
+procedure gwrite(o: opname; n: integer; var f: item);
+var
+   i: integer;
+begin
+   for i := 0 to n - 1 do parg(i, physg(slotj[rh - n + i]));
+   pargadr(n, f);
+   gcallrt(o);
+   for i := 1 to n do freereg(2)
+end;
+
+{ the file variable at frame offset adr: o (p7_finit or p7_fcls) }
+procedure glocalfile(o: opname; adr: integer);
+begin
+   frx('LA      ', 15, adr);
+   parg(0, 15);
+   gcallrt(o)
+end;
+
+{ program parameter k names the file variable at label lab: bound to the
+  DD of its name }
+procedure gfbind(lab, k: integer);
+var
+   n, i: integer;
+begin
+   n := gnewlabel;
+   dbegin(n);
+   write(obj, 'DC    X''');
+   for i := 0 to pplen[k] - 1 do
+      if i < 8 then whex(gchar(upc(parpool[ppname[k] + i])));
+   writeln(obj, '''');
+   dend;
+   gla(15, lab);
+   parg(0, 15);
+   pargimm(1, k);
+   gla(15, n);
+   parg(2, 15);
+   if pplen[k] < 8 then pargimm(3, pplen[k]) else pargimm(3, 8);
+   gcallrt('p7_fbind')
+end;
+
+{ x := o(f), a boolean; f's register, if any, is freed first }
+procedure gfilepred(o: opname; var f, x: item);
+begin
+   pargadr(0, f);
+   gcallrt(o);
+   gfree(f);
+   x.r := getreg;
+   rr('LR      ', x.r, 15);
+   x.mode := mreg;
+   x.pk := false
+end;
+
+{ -------------------------------------------- non-local goto, procedures }
+
+{ goto label lab of the block at level tlev, whose lowest frame offset is
+  low: back to its frame and its code bases, its stack as at a statement,
+  then the jump }
+procedure gnonlocal(lab, tlev, low, dyn: integer);
+var
+   k: integer;
+begin
+   rx('L       ', 1, bias + offsl, 0, 10);
+   for k := 1 to level - tlev - 1 do rx('L       ', 1, bias + offsl, 0, 1);
+   if tlev = 0 then acon(15, 'P', mainlab)
+   else acon(15, 'P', syms[active[tlev]].adr);
+   acon(14, 'L', lab);
+   rr('LR      ', 10, 1);
+   rr('LR      ', 12, 15);
+   rx('LA      ', 11, 2048, 0, 12);
+   rx('LA      ', 11, 2048, 0, 11);
+   if tlev = 0 then gsetsp(-gframestart(0))
+   else if dyn <> 0 then frx('L       ', 9, dyn)
+   else gsetsp((-low + 7) div 8 * 8);
+   rr('BCR     ', 15, 14)
+end;
+
+{ the address of the frame slot adr of level l, into R1 }
+procedure gslot(l, adr: integer);
+var
+   b: integer;
+begin
+   b := framereg(l, 1);
+   if (bias + adr >= 0) and (bias + adr <= 4095) then
+      rx('LA      ', 1, bias + adr, 0, b)
+   else begin
+      rf('L       ', 14, bias + adr);
+      rx('LA      ', 1, 0, 14, b)
+   end
+end;
+
+procedure gcallformal(l, adr, save, mark: integer);
+var
+   n: integer;
+begin
+   n := gargs;
+   gslot(l, adr);
+   rx('L       ', 15, 0, 0, 1);
+   rx('L       ', 0, 4, 0, 1);
+   rr('BALR    ', 14, 15);
+   gaftercall(n, save, mark)
+end;
+
+{ procedure s as an argument: two words, its code address and static link }
+procedure gprocarg(s: integer);
+var
+   t, u, k, body: integer;
+begin
+   t := getreg;
+   u := getreg;
+   if syms[s].isformal then begin
+      gslot(syms[s].lev, syms[s].adr);
+      rx('L       ', t, 0, 0, 1);
+      rx('L       ', u, 4, 0, 1)
+   end else begin
+      acon(t, 'P', syms[s].adr);
+      body := syms[s].lev + 1;
+      if level = body - 1 then
+         rr('LR      ', u, 10)
+      else begin
+         rx('L       ', u, bias + offsl, 0, 10);
+         for k := 1 to level - body do rx('L       ', u, bias + offsl, 0, u)
+      end
+   end
+end;
+
+procedure gpack(var src, dst: item; n, ss2, ds: integer);
+begin
+   pargadr(0, src);
+   pargadr(1, dst);
+   pargimm(2, n);
+   pargimm(3, ss2);
+   pargimm(4, ds);
+   gcallrt('p7_pack ');
+   gfree(dst);
+   gfree(src)
+end;
+
+procedure gsetcheck(var y: item; lo, hi: integer);
+begin
+   pargadr(0, y);
+   pargimm(1, lo);
+   pargimm(2, hi);
+   pargimm(3, symline);
+   gcallrt('p7_schk ')
+end;
+
+{ a with statement's record x (made selectable): an address in a register
+  goes into a stack slot, where spills cannot take it }
+procedure gwith(var x: item);
+begin
+   if x.mode = mind then begin
+      rf('S       ', 9, 4);
+      depth := depth + 4;
+      rx('ST      ', x.r, 0, 0, 9);
+      freereg(x.r);
+      x.mode := mstk;
+      x.lev := depth;
+      x.r := 0
+   end
+end;
+
+procedure gwithfield(var w, x: item; off: integer);
+begin
+   x := w;
+   if w.mode = mstk then begin
+      x.r := getreg;
+      rx('L       ', x.r, depth - w.lev, 0, 9);
+      x.mode := mind
+   end;
+   x.adr := w.adr + off
+end;
+
+{ a statement's label: the stack pointer is set from the frame }
+procedure glabelstmt(lab: integer);
+begin
+   glabel(lab);
+   if curdyn = 0 then
+      gsetsp(curframe + depth)
+   else begin
+      frx('L       ', 9, curdyn);
+      if depth > 0 then rf('S       ', 9, depth)
+   end
+end;
+
+{ the end: the size of the program-level variables, and END.  After an
+  error this may come in the middle of a routine }
+procedure gfinish(n: integer);
+begin
+   writeln(obj, 'PASGLOB  CSECT');
+   writeln(obj, 'GLOBSIZE EQU   *-PASGLOB');
+   writeln(obj, '         END   P7@GO');
+   writeln(obj, '* pasc370: ', n:1, ' errors')
+end;

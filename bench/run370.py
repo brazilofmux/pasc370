@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""run370.py -- compile Pascal programs on the host and run them on MVS.
+
+    bench/run370.py [--keep] [--out DIR] PROG.pas[:INPUT] ...
+
+Each program is compiled by out/pasc370, assembled by as370 and linked by
+cc370 with the run-time (out/rt, made by `make runtime`) into a load
+module and its XMIT.  One job carries them all: for each, HEXIN (from
+fort370, installed in HERC01.FORT370.UTIL) writes the XMIT back as a data
+set, RECEIVE makes it a load library, and the GO step runs it with SYSIN
+from INPUT (or DUMMY) and SYSPRINT to a temporary data set, which a last
+step prints between marker lines.  Each program's output lands in
+DIR/NAME.out (default bench/out), the step's completion in DIR/NAME.rc
+("cond N", "ABEND Sxxx"); the job's whole listing in DIR/job.out.
+
+The runner is tk5-run (or RUNNER): it submits a deck and returns its
+MSGCLASS=Z output.
+"""
+import os, re, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNNER = os.environ.get('RUNNER', 'tk5-run')
+RT = ['p7main.o', 'p7rt.o', 'p7stub.o']
+JOBCARD = ("//PASC370  JOB (TEST),'PASC370',CLASS=A,MSGCLASS=Z,REGION=8192K,\n"
+           "//         USER=HERC01,PASSWORD=@HERC01PW@\n")
+MARK = '@@PASC370'
+
+def sh(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    return r
+
+def build(src, name, work):
+    """src -> work/NAME.xmit, or an error message"""
+    asm = os.path.join(work, name + '.asm')
+    r = sh([os.path.join(ROOT, 'out', 'pasc370'), src, asm])
+    if r.returncode != 0 or not os.path.exists(asm):
+        return 'compile: ' + r.stdout + r.stderr
+    last = open(asm).read().rstrip('\n').split('\n')[-1]
+    if last != '* pasc370: 0 errors':
+        return 'compile: ' + r.stdout.strip()
+    obj = os.path.join(work, name + '.o')
+    r = sh(['as370', '-o', obj, asm])
+    if r.returncode != 0:
+        return 'assemble: ' + r.stdout[-2000:] + r.stderr[-2000:]
+    rt = [os.path.join(ROOT, 'out', 'rt', f) for f in RT]
+    r = sh(['cc370', '-o', name, name + '.o'] + rt +
+           ['-Wl,--sparse-text', '-flinker-output=xmit'], cwd=work)
+    if r.returncode != 0 or not os.path.exists(os.path.join(work, name + '.xmit')):
+        return 'link: ' + r.stdout[-2000:] + r.stderr[-2000:]
+    return None
+
+def hex_cards(data):
+    h = data.hex().upper()
+    return '\n'.join(h[i:i+64] for i in range(0, len(h), 64)) + '\n'
+
+def card(text):
+    return text[:80]
+
+def main():
+    args = sys.argv[1:]
+    out = os.path.join(ROOT, 'bench', 'out')
+    progs = []
+    while args:
+        a = args.pop(0)
+        if a == '--out': out = args.pop(0)
+        else: progs.append(a)
+    if not progs: sys.exit(__doc__)
+    os.makedirs(out, exist_ok=True)
+    jobs = []
+    for k, p in enumerate(progs):
+        src, _, inp = p.partition(':')
+        name = re.sub(r'[^A-Z0-9]', '', os.path.splitext(os.path.basename(src))[0].upper())[:8] or 'P'
+        if name[0].isdigit(): name = 'P' + name[:7]
+        err = build(src, name, out)
+        if err:
+            open(os.path.join(out, name + '.rc'), 'w').write(err + '\n')
+            print(name, err.split('\n')[0])
+            continue
+        jobs.append((k, name, inp))
+    if not jobs: return 1
+    jcl = JOBCARD
+    for k, name, inp in jobs:
+        jcl += (f"//DEL{k}     EXEC PGM=IEFBR14\n"
+                f"//DD1      DD DSN=HERC01.PASC370.X{k},DISP=(MOD,DELETE),\n"
+                f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
+                f"//DD2      DD DSN=HERC01.PASC370.L{k},DISP=(MOD,DELETE),\n"
+                f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
+                f"//HEX{k}     EXEC PGM=HEXIN,REGION=1024K\n"
+                f"//STEPLIB  DD DSN=HERC01.FORT370.UTIL,DISP=SHR\n"
+                f"//SYSPRINT DD SYSOUT=Z\n"
+                f"//SYSTERM  DD SYSOUT=Z\n"
+                f"//SYSUT2   DD DSN=HERC01.PASC370.X{k},DISP=(NEW,CATLG),UNIT=SYSDA,\n"
+                f"//            SPACE=(CYL,(5,5)),DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)\n"
+                f"//SYSIN    DD *\n")
+        jcl += hex_cards(open(os.path.join(out, name + '.xmit'), 'rb').read())
+        jcl += (f"/*\n"
+                f"//RCV{k}     EXEC PGM=IKJEFT01,DYNAMNBR=60,COND=(0,NE,HEX{k})\n"
+                f"//SYSTSPRT DD SYSOUT=Z\n"
+                f"//SYSPRINT DD SYSOUT=Z\n"
+                f"//SYSTSIN  DD *\n"
+                f"RECEIVE INDATASET('HERC01.PASC370.X{k}') -\n"
+                f"  DATASET('HERC01.PASC370.L{k}') DIR(5) NOPROMPT\n"
+                f"/*\n")
+    for k, name, inp in jobs:
+        jcl += (f"//GO{k}      EXEC PGM={name},REGION=8192K,COND=EVEN,TIME=(0,30)\n"
+                f"//STEPLIB  DD DSN=HERC01.PASC370.L{k},DISP=SHR\n"
+                f"//SYSPRINT DD DSN=&&OUT{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                f"//            SPACE=(TRK,(10,10)),\n"
+                f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
+                f"//SYSTERM  DD SYSOUT=Z\n"
+                f"//SYSUDUMP DD DUMMY\n")
+        if inp:
+            jcl += "//SYSIN    DD *\n"
+            for line in open(inp).read().split('\n'):
+                jcl += card(line) + '\n'
+            jcl += "/*\n"
+        else:
+            jcl += "//SYSIN    DD DUMMY\n"
+        for tag, dsn in (('B', None), ('P', f'&&OUT{k}'), ('E', None)):
+            jcl += (f"//{tag}{k:<7} EXEC PGM=IEBGENER,COND=EVEN\n"
+                    f"//SYSPRINT DD DUMMY\n"
+                    f"//SYSIN    DD DUMMY\n"
+                    f"//SYSUT2   DD SYSOUT=Z\n")
+            if dsn:
+                jcl += f"//SYSUT1   DD DSN={dsn},DISP=(OLD,DELETE)\n"
+            else:
+                word = 'BEGIN' if tag == 'B' else 'END'
+                jcl += f"//SYSUT1   DD *\n{MARK} {word} {name}\n/*\n"
+    deck = os.path.join(out, 'job.jcl')
+    open(deck, 'w').write(jcl)
+    joblist = os.path.join(out, 'job.out')
+    r = sh([RUNNER, deck, joblist])
+    if r.returncode != 0:
+        sys.exit(f'{RUNNER} failed: {r.stderr[-400:]}')
+    text = open(joblist, 'rb').read().decode('latin-1')
+    fails = 0
+    for k, name, inp in jobs:
+        m = re.search(rf'{MARK} BEGIN {name}\s*\n(.*?)\n[^\n]*{MARK} END {name}', text, re.S)
+        body = m.group(1) if m else ''
+        # drop the printer's form feeds and carriage control remnants
+        body = '\n'.join(l.rstrip() for l in body.replace('\f', '').split('\n'))
+        open(os.path.join(out, name + '.out'), 'w').write(body + '\n' if m else '')
+        cc = re.search(rf'IEF142I PASC370\s+GO{k}\s+-\s+STEP WAS EXECUTED - COND CODE (\d+)', text)
+        ab = re.search(rf'PASC370\s+GO{k}\s+-\s+ABEND (\S+)', text) or \
+             re.search(rf'IEF450I PASC370 GO{k} - ABEND (\S+)', text)
+        rc = 'cond ' + cc.group(1) if cc else ('ABEND ' + ab.group(1) if ab else '?')
+        open(os.path.join(out, name + '.rc'), 'w').write(rc + '\n')
+        print(name, rc)
+        if rc != 'cond 0000': fails += 1
+    return 1 if fails else 0
+
+if __name__ == '__main__':
+    sys.exit(main())

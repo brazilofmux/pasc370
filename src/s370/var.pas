@@ -1,0 +1,18 @@
+   { s370/var.pas -- the S/370 code generator's variables }
+   rh: integer;        { expression slots in use }
+   slotf: array [0..maxslot] of boolean;  { the slot holds a real (an FPR) }
+   slotj: array [0..maxslot] of integer;  { its number among its kind }
+   ng, nf: integer;    { general and floating slots in use }
+   savk: array [1..200] of integer;       { gspill's saved slot kinds }
+   savtop: integer;
+   labcnt: integer;    { assembly labels made }
+   pc: integer;        { bytes of code in this routine, for its size }
+   depth: integer;     { bytes pushed on the stack since the statement began }
+   curframe: integer;  { the frame size of the block being compiled }
+   curdyn: integer;    { the frame word holding the stack pointer after value
+                         conformant arrays were copied, or 0 }
+   curbase: integer;   { the label the code bases of this routine point at }
+   inmain: boolean;    { compiling the main program's body }
+   mainlab: integer;   { the main program's code label }
+   globsize: integer;  { bytes of program-level variables so far }
+   ebc: array [char] of integer;   { a host character's EBCDIC code }
