@@ -1,6 +1,13 @@
 # pasc370 -- ISO 7185 Pascal for MVS 3.8j.
 #
 #   make            out/pasc370, the cross compiler (Free Pascal -Miso seeds it)
+#   make check-asm  every test program compiles to exactly the assembler
+#                   committed beside it, and the compiler's own source to
+#                   the assembler tests/pasc370.sha256 names
+#   make test       the host checks: every refusal test refused with its
+#                   message; the run-time's decimal conversions held to
+#                   exact arithmetic
+#   make asm        rewrite the committed assembler after a deliberate change
 #   make runtime    the run-time's objects, out/rt (cc370 and as370)
 #   make check      p7's tests compiled here and run on MVS (tk5-run)
 #   make mvs        the MVS package, out/mvs: PASC370.xmit (the compiler as
@@ -18,6 +25,16 @@ out/pasc370: src/*.pas src/s370/*.pas build.sh
 MVSDATE ?= 26334
 MVSTIME ?= 120000
 MVSCLOCK = ASMDATE=11/30/26 ASMTIME=12.00 LDDATE=$(MVSDATE) LDTIME=$(MVSTIME)
+
+check-asm: out/pasc370
+	@sh tests/check-asm.sh
+
+asm: out/pasc370
+	@sh tests/check-asm.sh --update
+
+test: out/pasc370
+	@sh tests/host/errs.sh
+	@CC="$(CC)" sh tests/host/dtoa.sh
 
 runtime: out/rt/p7rt.o out/rt/p7main.o out/rt/p7stub.o out/rt/p7dtoa.o
 
@@ -50,4 +67,4 @@ out/mvs/PASCRT.upd: out/pasc370 runtime bench/mkrtlib.py bench/xmitpds.py
 check: all runtime
 	sh tests/run-tests.sh
 
-.PHONY: all runtime check mvs
+.PHONY: all check-asm asm test runtime check mvs

@@ -1,0 +1,103 @@
+# The host side of pasc370: the cross compiler builds with Free Pascal,
+# every test program compiles to exactly the assembler committed beside
+# it, the compiler's own source to the assembler tests/pasc370.sha256
+# names, and the host checks pass -- on each platform a release ships
+# for.  The guest side (running the programs on MVS 3.8j, the PAT, the
+# self-host on MVS) needs TK5 and stays in tests/ and bench/.
+#
+# A tag v* also publishes a release: the binaries that passed those
+# checks, each built on its own platform, with the tag's message as the
+# notes.  The MVS package (PASC370.xmit, PASCRT.xmit, PASCRT.upd,
+# PASC370.aws), built with cc370 and checked on TK5, is attached after.
+name: host tests
+on:
+  push:
+  pull_request:
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04,     plat: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, plat: linux-arm64 }
+          - { os: macos-15,         plat: macos-arm64 }
+          - { os: macos-15-intel,   plat: macos-x86_64 }
+          - { os: windows-latest,   plat: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ startsWith(matrix.os, 'windows') && 'msys2 {0}' || 'bash' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free Pascal (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
+        run: sudo apt-get update && sudo apt-get install -y fpc
+      - name: Free Pascal (macOS)
+        if: startsWith(matrix.os, 'macos')
+        run: brew install fpc
+      - name: Free Pascal (Windows)
+        if: startsWith(matrix.os, 'windows')
+        shell: pwsh
+        run: choco install freepascal -y --no-progress
+      - if: startsWith(matrix.os, 'windows')
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: make diffutils zip mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python
+      - name: build
+        run: |
+          if [ -d /c/tools/freepascal ]; then
+            # the 64-bit compiler the installer carries beside the 32-bit
+            export PATH="$(ls -d /c/tools/freepascal/bin/*-win32 | head -1):$PATH"
+            export FPCFLAGS=-Px86_64
+          fi
+          fpc -iV
+          make
+      - name: every test program compiles to its committed assembler
+        run: make check-asm
+      - name: host checks
+        run: make test CC=gcc
+      - name: package
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          d=pasc370-${GITHUB_REF_NAME}-${{ matrix.plat }}
+          mkdir $d
+          if [ -f out/pasc370.exe ]; then cp out/pasc370.exe $d/; else cp out/pasc370 $d/; fi
+          cp LICENSE README.md CHANGES.md $d/
+          case ${{ matrix.plat }} in
+            windows-*) zip -qr $d.zip $d ;;
+            *) tar czf $d.tar.gz $d ;;
+          esac
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.plat }}
+          path: |
+            pasc370-*.tar.gz
+            pasc370-*.zip
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: host
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents)' > notes.txt
+          (cd dist && sha256sum * > SHA256SUMS)
+          # A tag with -test in its name makes a draft, seen only by the
+          # owner: a dry run of this job that publishes nothing.
+          draft=; case $GITHUB_REF_NAME in *-test*) draft=--draft ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag $draft \
+            --title "pasc370 $GITHUB_REF_NAME" --notes-file notes.txt

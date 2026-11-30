@@ -16,11 +16,14 @@ fi
 cat "$S/head.pas" "$S/s370/const.pas" "$S/types.pas" "$S/s370/type.pas" \
     "$S/vars.pas" "$S/s370/var.pas" "$S/scan.pas" "$S/s370/gen.pas" \
     "$S/parse.pas" > "$OUT/pasc370.pas.new"
-if ! cmp -s "$OUT/pasc370.pas.new" "$OUT/pasc370.pas" 2>/dev/null || [ ! -x "$OUT/pasc370" ]; then
+if ! cmp -s "$OUT/pasc370.pas.new" "$OUT/pasc370.pas" 2>/dev/null ||
+   { [ ! -x "$OUT/pasc370" ] && [ ! -x "$OUT/pasc370.exe" ]; }; then
     mv "$OUT/pasc370.pas.new" "$OUT/pasc370.pas"
     # -Cr -Co: FPC checks the compiler's ranges and overflows
-    (cd "$OUT" && fpc -Miso -Sa -Cr -Co -O1 -gl -vew -opasc370 pasc370.pas >"$OUT/fpc.log" 2>&1) || {
-        grep -E "Error|Fatal" "$OUT/fpc.log" | head -30; exit 1; }
+    # FPCFLAGS: the target, where the host's compiler is not its own
+    # (-Px86_64 on Windows, whose installer's fpc is 32-bit)
+    (cd "$OUT" && fpc ${FPCFLAGS:-} -Miso -Sa -Cr -Co -O1 -gl -vew -opasc370 pasc370.pas >"$OUT/fpc.log" 2>&1) || {
+        cat "$OUT/fpc.log" | tail -30; exit 1; }
 else
     rm -f "$OUT/pasc370.pas.new"
 fi
