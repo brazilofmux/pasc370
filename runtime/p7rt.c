@@ -64,6 +64,7 @@ typedef struct p7file {
 
 void p7_err(int code, int line);
 static void memput(struct p7file *f, const char *s, int n);
+static void lout(struct p7file *f, int nl);
 
 extern void p7errs(void) __asm__("P7ERRS");
 extern void p7stkov(void) __asm__("P7STKOV");
@@ -138,6 +139,7 @@ static void forget(p7file *f)
 
 void p7_fcls(p7file *f)
 {
+    lout(f, 0);
     if (f->fp && f->fp != stdin && f->fp != stdout)
         fclose(f->fp);
     if (f->lbuf)
@@ -157,6 +159,8 @@ void p7_done(void)
 {
     while (nopen > 0)
         p7_fcls(open_files[0]);
+    if (p7_out)
+        lout(p7_out, 0);
     fflush(stdout);
 }
 
@@ -218,18 +222,56 @@ static int fread_(void *s, int n, p7file *f)
 /* every character of a text file's line goes through here, so that an
    empty line can be given a blank: a variable-length record cannot be
    empty, and libc370 drops an empty line */
+/* A text file on a DD is written a line at a time: the line is gathered
+   in lbuf and goes out with one fwrite, since a call into libc370 per
+   character is dear (before libc370 2.5 each took an ENQ and a DEQ). */
+static void lroom(p7file *f, int n)
+{
+    if (n > f->lcap) {
+        while (n > f->lcap)
+            f->lcap = f->lcap ? 2 * f->lcap : 256;
+        f->lbuf = realloc(f->lbuf, (size_t)f->lcap);
+        if (!f->lbuf)
+            p7_err(9, 0);
+    }
+}
+
 static void outc(int c, p7file *f)
 {
-    fputc_(c, f);
+    if (f->mem)
+        fputc_(c, f);
+    else {
+        lroom(f, f->col + 2);
+        f->lbuf[f->col] = (char)c;
+    }
     f->col++;
 }
 
 static void outn(const char *s, int n, p7file *f)
 {
     if (n > 0) {
-        fwrite_(s, n, f);
+        if (f->mem)
+            fwrite_(s, n, f);
+        else {
+            lroom(f, f->col + n + 1);
+            memcpy(f->lbuf + f->col, s, (size_t)n);
+        }
         f->col += n;
     }
+}
+
+/* the line gathered so far, out: with its line end if nl */
+static void lout(p7file *f, int nl)
+{
+    if (f->mem || !f->fp || f->mode != 2)
+        return;
+    if (nl) {
+        lroom(f, f->col + 1);
+        f->lbuf[f->col++] = '\n';
+    }
+    if (f->col > 0)
+        fwrite(f->lbuf, 1, (size_t)f->col, f->fp);
+    f->col = 0;
 }
 
 static void pad(int n, p7file *f)
@@ -289,15 +331,23 @@ void p7_wln(p7file *f)
 {
     wfile(f, 0);
     if (f->col == 0)
-        fputc_(' ', f);
-    fputc_('\n', f);
-    f->col = 0;
+        outc(' ', f);
+    if (f->mem) {
+        fputc_('\n', f);
+        f->col = 0;
+    } else
+        lout(f, 1);
 }
 
 void p7_page(p7file *f)
 {
     wfile(f, 0);
-    fputc_('\f', f);
+    if (f->mem)
+        fputc_('\f', f);
+    else {
+        lout(f, 0);
+        putc('\f', f->fp);
+    }
 }
 
 void p7_err(int code, int line)
@@ -331,6 +381,8 @@ void p7_err(int code, int line)
         "stack overflow",
         "real too large",
     };
+    if (p7_out)
+        lout(p7_out, 0);
     fflush(stdout);
     fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
             code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
@@ -348,6 +400,8 @@ void p7_pint(int code, char *inst, unsigned *regs)
         "floating-point divide"
     };
     int i;
+    if (p7_out)
+        lout(p7_out, 0);
     fflush(stdout);
     fprintf(stderr, "pasc370: program interrupt %d (%s) at PASCODE+%X\n",
             code, code > 0 && code < 16 ? name[code] : "?",
@@ -495,6 +549,7 @@ static void openf(p7file *f, int size, int text, int writing)
         return;
     }
     if (f->dd[0] && f->dd[0] != ' ') {
+        lout(f, 0);
         if (f->fp)
             fclose(f->fp);
         strcpy(name, "dd:");
@@ -539,18 +594,29 @@ void p7_rwrt(p7file *f, int size, int text)
 static int nextline(p7file *f)
 {
     int c, n = 0;
-    c = fgetc_(f);
-    if (c == EOF)
-        return 0;
-    while (c != EOF && c != '\n') {
-        if (n >= f->lcap) {
-            f->lcap = f->lcap ? 2 * f->lcap : 256;
-            f->lbuf = realloc(f->lbuf, (size_t)f->lcap);
-            if (!f->lbuf)
-                p7_err(9, 0);
+    if (!f->mem) {
+        /* a record at a time: fgets, as fgetc per character is dear */
+        lroom(f, 256);
+        if (!fgets(f->lbuf, f->lcap, f->fp))
+            return 0;
+        n = (int)strlen(f->lbuf);
+        while (n > 0 && f->lbuf[n - 1] != '\n' && n == f->lcap - 1) {
+            lroom(f, 2 * f->lcap);
+            if (!fgets(f->lbuf + n, f->lcap - n, f->fp))
+                break;
+            n += (int)strlen(f->lbuf + n);
         }
-        f->lbuf[n++] = (char)c;
+        if (n > 0 && f->lbuf[n - 1] == '\n')
+            n--;
+    } else {
         c = fgetc_(f);
+        if (c == EOF)
+            return 0;
+        while (c != EOF && c != '\n') {
+            lroom(f, n + 1);
+            f->lbuf[n++] = (char)c;
+            c = fgetc_(f);
+        }
     }
     while (n > 0 && f->lbuf[n - 1] == ' ')
         n--;
@@ -631,8 +697,10 @@ void p7_put(p7file *f)
     if (!f->last)
         p7_err(21, 0);
     if (f->text) {
-        if (CH(f) == '\n') f->col = 0; else f->col++;
-        fputc_(CH(f), f);
+        if (CH(f) == '\n') {
+            if (f->mem) { fputc_('\n', f); f->col = 0; } else lout(f, 1);
+        } else
+            outc(CH(f), f);
     }
     else
         fwrite_(f->buf, f->size, f);
