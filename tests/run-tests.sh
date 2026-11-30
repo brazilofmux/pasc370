@@ -66,16 +66,16 @@ for src in "$T"/*/*.pas; do
     arg="$src"; [ -f "$d/$n.inp" ] && arg="$src:$d/$n.inp"
     run+=("$arg")
 done
-# 7 steps a program; a job takes 255
+# 10 steps a program; a job takes 255
 i=0
 if [ "$CLG" = 1 ]; then
     python3 -I "$P/bench/clg-test.py" --out "$OUT" "${run[@]}" > "$OUT/clg.log" 2>&1
     i=${#run[@]}
 fi
 while [ $i -lt ${#run[@]} ]; do
-    python3 -I "$P/bench/run370.py" --out "$OUT" "${run[@]:$i:30}" > "$OUT/batch$i.log" 2>&1
+    python3 -I "$P/bench/run370.py" --out "$OUT" "${run[@]:$i:20}" > "$OUT/batch$i.log" 2>&1
     mv "$OUT/job.out" "$OUT/batch$i.job" 2>/dev/null
-    i=$((i + 30))
+    i=$((i + 20))
 done
 for arg in "${run[@]}"; do
     src="${arg%%:*}"; n="$(basename "${src%.pas}")"; d="$(dirname "$src")"
@@ -93,6 +93,15 @@ for arg in "${run[@]}"; do
     # the printer path drops trailing blanks: compare without them
     sed 's/ *$//' "$exp" > "$OUT/$n.want"
     sed -i '' 's/ *$//' "$OUT/$n.got"
+    # NAME.term: what SYSTERM must say (run-time errors, tracebacks);
+    # CLG's harness does not keep SYSTERM
+    if [ "$CLG" != 1 ] && [ -f "$d/$n.term" ]; then
+        sed 's/ *$//' "$OUT/$N.SYSTERM" 2>/dev/null > "$OUT/$n.tgot"
+        if ! cmp -s "$d/$n.term" "$OUT/$n.tgot"; then
+            echo "FAIL $n (SYSTERM)"; diff "$d/$n.term" "$OUT/$n.tgot" | head -10
+            fail=$((fail + 1)); continue
+        fi
+    fi
     if cmp -s "$OUT/$n.want" "$OUT/$n.got"; then
         pass=$((pass + 1))
     else

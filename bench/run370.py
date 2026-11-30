@@ -209,7 +209,9 @@ def main():
                 f"//SYSPRINT DD DSN=&&OUT{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
                 f"//            SPACE=(TRK,(10,10)),\n"
                 f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
-                f"//SYSTERM  DD SYSOUT=Z\n"
+                f"//SYSTERM  DD DSN=&&TRM{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                f"//            SPACE=(TRK,(5,5)),\n"
+                f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
                 f"//SYSUDUMP DD {os.environ.get('DUMP', 'DUMMY')}\n")
         for dn, f in ddin:
             jcl += f"//{dn.upper():<8} DD *\n"
@@ -233,7 +235,10 @@ def main():
             jcl += "//SYSIN    DD DUMMY\n"
         steps = ([('B', None, name), ('P', f'&&OUT{k}', name)] +
                  [('P', f'&&T{k}X{i}', name) for i in range(len(dds))] +
-                 [('E', None, name)])
+                 [('E', None, name)] +
+                 # SYSTERM: run-time errors and tracebacks, NAME.term
+                 [('B', None, f'{name}.SYSTERM'), ('P', f'&&TRM{k}', ''),
+                  ('E', None, f'{name}.SYSTERM')])
         for i, dn in enumerate(ddout):
             steps += [('B', None, f'{name}.{dn}'), ('P', f'&&D{k}X{i}', ''), ('E', None, f'{name}.{dn}')]
         for si, (tag, dsn, mk) in enumerate(steps):
@@ -259,7 +264,7 @@ def main():
         # drop the printer's form feeds and carriage control remnants
         body = '\n'.join(l.rstrip('\r') for l in body.replace('\f', '').split('\n'))
         open(os.path.join(out, name + '.out'), 'w').write(body + '\n' if m and body else '')
-        for dn in ddout:
+        for dn in ['SYSTERM'] + ddout:
             mm = re.search(rf'{MARK} BEGIN {name}\.{dn} *\r?\n(.*?)\n?[^\n]*{MARK} END {name}\.{dn}', text, re.S)
             b = mm.group(1).replace('\f', '') if mm else ''
             b = '\n'.join(l.rstrip('\r') for l in b.split('\n'))

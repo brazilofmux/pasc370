@@ -1,0 +1,6 @@
+pasc370: run-time error at line 5: index out of range
+pasc370:   in INNER
+pasc370:   called from MIDDLE at line 9
+pasc370:   called from MIDDLE at line 9, 3 times
+pasc370:   called from OUTER at line 13
+pasc370:   called from the main program at line 17
