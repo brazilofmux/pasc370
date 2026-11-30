@@ -65,7 +65,9 @@ def findunit(u, dirs):
             for f in os.listdir(d):
                 if f.lower() == u + '.pas':
                     return os.path.join(d, f)
-    raise SystemExit(f'run370: unit {u} not found')
+    # not found: left out of the stream, and p7 says so if the
+    # program does use it ({$IFDEF}'d uses are followed both ways)
+    return None
 
 def unitstream(main, order, need):
     """p7's one text: {$MODE TURBO}, each needed unit after a
@@ -98,9 +100,13 @@ def unitplan(src):
         state[u] = 1
         f = findunit(u, dirs)
         deps[u] = set()
+        if f is None:
+            state[u] = 2
+            return
         for v in usesof(open(f).read()):
             visit(v)
-            deps[u] |= {v} | deps[v]
+            if v in deps:
+                deps[u] |= {v} | deps[v]
         state[u] = 2
         order.append((u, f))
     for u in usesof(main):

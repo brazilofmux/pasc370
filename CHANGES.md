@@ -49,7 +49,11 @@ pinned so that the SHA256s in the notes reproduce.
   GetFAttr, GetFTime, FSearch, FExpand on data sets; GetDir is the
   prefix; ChDir and MkDir have no directories to work on.  The Printer
   unit's Lst is a SYSOUT data set.
-- The front end at p7 f08776dd.
+- Pascal the language, not the PC (S2, the user's ruling): Port,
+  PortW, the Dos unit's Registers, Intr and MsDos are gone; Mem,
+  absolute at a segment and offset, inline, interrupt routines and the
+  Graph, Overlay and Turbo3 units are refused (error 123).
+- The front end at p7 a8f5e0b2.
 
 ## 2026-11-30
 
