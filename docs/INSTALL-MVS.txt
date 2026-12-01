@@ -223,10 +223,13 @@ card reader and the printers.  real is hexadecimal floating point,
 long; constants and input are converted exactly, rounded to nearest.
 
 Source that reaches MVS another way must have the same characters:
-[ ] ^ | are X'AD' X'BD' X'5F' X'6A'.  An FTP server translating with
-code page 037, as TK5 Update 6's FTPD does, puts [ ] ^ elsewhere, and
-PASC370 then refuses them as characters it does not know.  Submit
-source through the card reader, or send it binary in those codes.
+[ ] ^ | are X'AD' X'BD' X'5F' X'6A'.  The first three are code page
+1047's.  TK5 Update 6's FTPD translates data sets with code page 037,
+which puts [ ] ^ elsewhere, and PASC370 then refuses them as
+characters it does not know.  A later FTPD is to let a session choose
+1047 for data sets, which carries [ ] ^ right; | is X'4F' in both.
+Until then, submit source through the card reader, or send it binary
+in those codes.
 
 A run-time error (a range check, a nil pointer, a case with no match,
 reading past the end of a file...) is reported on SYSTERM with its
