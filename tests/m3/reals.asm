@@ -1541,13 +1541,8 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K23),F'51'
-         DC    A(K24),F'51'
-         DC    A(K25),F'52'
-         DC    A(K26),F'53'
-         DC    A(K27),F'55'
-         DC    A(K28),F'57'
-         DC    A(K29),F'58'
+         DC    A(K23),F'51',A(K24),F'51',A(K25),F'52',A(K26),F'53'
+         DC    A(K27),F'55',A(K28),F'57',A(K29),F'58'
          DC    A(0)
 PASDATA  CSECT
 PASRTAB  DC    F'6'

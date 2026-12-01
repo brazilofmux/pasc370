@@ -325,8 +325,8 @@ PASLINE  CSECT
          DC    A(K11),F'9'
          DC    A(0)
 PASDATA  CSECT
-G12      DC    X'40AD'
-G13      DC    X'BD40AD'
+G12      DC    X'40AD00'
+G13      DC    X'BD40AD00'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

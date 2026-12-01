@@ -1116,16 +1116,9 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K30),F'43'
-         DC    A(K33),F'43'
-         DC    A(K41),F'52'
-         DC    A(K42),F'52'
-         DC    A(K43),F'55'
-         DC    A(K44),F'56'
-         DC    A(K45),F'58'
-         DC    A(K46),F'58'
-         DC    A(K48),F'59'
-         DC    A(K50),F'59'
+         DC    A(K30),F'43',A(K33),F'43',A(K41),F'52',A(K42),F'52'
+         DC    A(K43),F'55',A(K44),F'56',A(K45),F'58',A(K46),F'58'
+         DC    A(K48),F'59',A(K50),F'59'
          DC    A(0)
 PASDATA  CSECT
 G2       DS    0F
@@ -1159,13 +1152,13 @@ G14      DS    0F
          DC    XL1'C4'
          DC    XL1'C5'
          DC    XL1'C6'
-G27      DC    X'97968995A38584'
-G29      DC    X'94818485'
-G32      DC    X'A7A8'
-G35      DC    X'D4E9'
-G37      DC    X'85A785'
-G38      DC    X'E9D4'
-G40      DC    X'9596A340A994'
+G27      DC    X'97968995A3858400'
+G29      DC    X'9481848500'
+G32      DC    X'A7A800'
+G35      DC    X'D4E900'
+G37      DC    X'85A78500'
+G38      DC    X'E9D400'
+G40      DC    X'9596A340A99400'
 PASRTAB  DC    F'6'
          DC    A(P13,R13),AL1(3)
          DC    X'C8C5E740404040404040404040404040'

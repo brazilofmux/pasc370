@@ -74,7 +74,11 @@ pinned so that the SHA256s in the notes reproduce.
   record, reading and writing its buffer.  A text file may be read as
   an untyped one for a while by writing its Mode and RecSize, as
   SWAG's programs do.
-- The front end at p7 61093e30.
+- Borland Pascal 7's PChar and the Strings unit (S4a/S4b): literals
+  are PChars too, zero-based char arrays, p[i], PChar arithmetic, typed
+  constants holding addresses (@v, @a[i], routines).  The PASLINE table
+  is packed to the card.
+- The front end at p7 c92d5491.
 
 ## 2026-11-30
 

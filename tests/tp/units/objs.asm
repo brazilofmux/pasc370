@@ -328,7 +328,7 @@ OBJS#D   CSECT
 @OBJS008 DS    0F
          DC    F'10',F'-10'
          DC    A(P9)
-G13      DC    X'C140'
-G18      DC    X'C340'
+G13      DC    X'C14000'
+G18      DC    X'C34000'
          END
 * pasc370: 0 errors

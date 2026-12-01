@@ -2934,7 +2934,12 @@ begin
       end;
       whex(gchar(strbuf[i]))
    end;
-   if strlen = 0 then writeln(cod, 'DS    0C') else writeln(cod, '''');
+   if turbo then begin
+      { a #0 after, so that the literal is a PChar too }
+      if strlen = 0 then write(cod, 'DC    X''');
+      writeln(cod, '00''')
+   end else if strlen = 0 then writeln(cod, 'DS    0C')
+   else writeln(cod, '''');
    dend;
    x.mode := mglob;
    x.adr := n;
@@ -3128,13 +3133,13 @@ begin
 end;
 
 { write(f, x: w), x a string of n characters, w loaded above x }
-procedure gwrstr(var x, w: item; n: integer; var f: item);
+procedure gwrstr(o: opname; var x, w: item; n: integer; var f: item);
 begin
    pargadr(0, x);
    pargimm(1, n);
    parg(2, w.r);
    pargfile(3, f);
-   gcallrt('p7_wrs  ');
+   gcallrt(o);
    freereg(w.r);
    gfree(x)
 end;
@@ -3728,6 +3733,58 @@ begin
       write(cod, '         DC    ');
       wrealx(i);
       writeln(cod)
+   end
+end;
+
+{ a typed constant's pointer: the address of global adr (an item
+  address: a label, a static, a standard file, a System variable or a
+  unit's symbol), off bytes in; or of routine s's code when s > 0 }
+procedure gdataaddr(adr, s, off: integer);
+var
+   k: integer;
+begin
+   if not discard then begin
+      { AL4 and VL4: Turbo's data are packed to the byte, and an A or
+        V constant would align itself to a word }
+      write(cod, '         DC    ');
+      if s > 0 then begin
+         if syms[s].ext = 1 then begin
+            write(cod, 'VL4(');
+            wextname(s)
+         end else write(cod, 'AL4(P', syms[s].adr:1)
+      end else if adr < 0 then begin
+         { a unit's symbol: a V-con, or with an offset an A-con of it
+           declared EXTRN (a V-con takes none) }
+         if off = 0 then write(cod, 'VL4(') else begin
+            write(cod, 'EXTRN ');
+            wextname(-adr);
+            writeln(cod);
+            write(cod, '         DC    A(')
+         end;
+         wextname(-adr)
+      end else if adr < gbase then write(cod, 'AL4(G', adr:1)
+      else if adr < sbase then begin
+         write(cod, 'AL4(');
+         if separate then wcsname(cod, nglob)
+         else write(cod, 'PASGLOB');
+         write(cod, '+', adr - gbase:1)
+      end else if adr < rbase then begin
+         k := adr - sbase;
+         if k < stdsize then write(cod, 'AL4(P7@INPUT+', k:1)
+         else write(cod, 'AL4(P7@OUTPT+', k - stdsize:1)
+      end else begin
+         k := (adr - rbase) div 16;
+         write(cod, 'VL4(');
+         if k = 1 then write(cod, 'P7FMODE')
+         else if k = 2 then write(cod, 'P7EXPROC')
+         else if k = 3 then write(cod, 'P7EXCODE')
+         else if k = 4 then write(cod, 'P7ERADDR')
+         else if k = 5 then write(cod, 'P7IORES')
+         else if k = 6 then write(cod, 'P7HEAPER')
+         else write(cod, 'P7RSEED')
+      end;
+      if off <> 0 then write(cod, '+', off:1);
+      writeln(cod, ')')
    end
 end;
 
@@ -4830,7 +4887,7 @@ end;
 
 procedure gfinish(n: integer);
 var
-   k: integer;
+   k, col, w: integer;
 begin
    { a Pascal program cannot set its step's return code; the assembler
      can, so a compile that failed fails its assembly too, and a
@@ -4844,10 +4901,27 @@ begin
       { the calls' return points and lines, all at the end: a CSECT
         switch at each call, or each routine, is more changes of
         origin than IEWL takes }
+      { as many to a card as column 71 holds: one each was more than
+        a quarter of the compiler's own assembler }
       writeln(cod, 'PASLINE  CSECT');
-      for k := 1 to ncall do
-         writeln(cod, '         DC    A(K', callk[k]:1, '),F''',
-                 calll[k]:1, '''');
+      col := 0;
+      for k := 1 to ncall do begin
+         w := 8 + ndigits(callk[k]) + ndigits(calll[k]);
+         if (col > 0) and (col + 1 + w > 71) then begin
+            writeln(cod);
+            col := 0
+         end;
+         if col = 0 then begin
+            write(cod, '         DC    ');
+            col := 15
+         end else begin
+            write(cod, ',');
+            col := col + 1
+         end;
+         write(cod, 'A(K', callk[k]:1, '),F''', calll[k]:1, '''');
+         col := col + w
+      end;
+      if col > 0 then writeln(cod);
       writeln(cod, '         DC    A(0)');
       writeln(cod, 'PASGLOB  CSECT');
       writeln(cod, 'GLOBSIZE EQU   *-PASGLOB');

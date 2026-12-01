@@ -201,13 +201,10 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K9),F'7'
-         DC    A(K10),F'8'
-         DC    A(K11),F'9'
-         DC    A(K13),F'11'
+         DC    A(K9),F'7',A(K10),F'8',A(K11),F'9',A(K13),F'11'
          DC    A(0)
 PASDATA  CSECT
-G12      DC    X'8193898385'
+G12      DC    X'819389838500'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

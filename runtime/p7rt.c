@@ -659,6 +659,21 @@ void p7_wrs(const char *s, int n, int w, p7file *f)
     outn(s, n, f);
 }
 
+/* BP 7's zero-based char array: its characters up to a #0 */
+void p7_wrz(const char *s, int n, int w, p7file *f)
+{
+    int k = 0;
+    while (k < n && s[k])
+        k++;
+    p7_wrs(s, k, w, f);
+}
+
+/* BP 7's write of a PChar: its characters up to the #0, in w */
+void p7_wrpc(const char *p, int w, p7file *f)
+{
+    p7_wrs(p ? p : "", p ? (int)strlen(p) : 0, w, f);
+}
+
 /* the case is implementation-defined; P5's is kept, and Turbo's */
 void p7_wrb(int b, int w, p7file *f)
 {
@@ -800,8 +815,17 @@ void p7_sasg(tstr *d, int max, const tstr *s)
     d[0] = (tstr)n;
 }
 
+/* a char array of n as a Turbo string; -n: BP 7's zero-based array,
+   up to a #0 */
 void p7_sarr(tstr *d, const char *a, int n)
 {
+    if (n < 0) {
+        int k = 0;
+        n = -n;
+        while (k < n && a[k])
+            k++;
+        n = k;
+    }
     if (n > 255)
         n = 255;
     memmove(d + 1, a, (size_t)n);
@@ -2574,6 +2598,20 @@ static int fill(p7file *f)
     }
     f->state = 1;
     return 0;
+}
+
+/* BP 7's read of a PChar or a zero-based char array: the characters up
+   to the line end (not taken) into p, at most max, a #0 after */
+void p7_rdpc(char *p, int max, p7file *f)
+{
+    int n = 0;
+    while (n < max) {
+        if (fill(f) || f->state == 2 || f->eoln)
+            break;
+        p[n++] = (char)CH(f);
+        f->state = 0;
+    }
+    p[n] = 0;
 }
 
 void *p7_fbuf(p7file *f)

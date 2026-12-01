@@ -174,6 +174,6 @@ ACCT#D   CSECT
          ENTRY @ACCT004
 @ACCT004 DS    0F
          DC    F'21',F'-21'
-G8       DC    X'9596829684A8'
+G8       DC    X'9596829684A800'
          END
 * pasc370: 0 errors

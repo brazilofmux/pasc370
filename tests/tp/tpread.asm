@@ -497,9 +497,9 @@ R1       EQU   *
 PASLINE  CSECT
          DC    A(0)
 PASDATA  CSECT
-G6       DC    X'BD40'
-G7       DC    X'BD40'
-G8       DC    X'40AD'
+G6       DC    X'BD4000'
+G7       DC    X'BD4000'
+G8       DC    X'40AD00'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

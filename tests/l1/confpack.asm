@@ -1156,16 +1156,9 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K28),F'41'
-         DC    A(K37),F'48'
-         DC    A(K47),F'57'
-         DC    A(K49),F'59'
-         DC    A(K61),F'66'
-         DC    A(K63),F'69'
-         DC    A(K73),F'73'
-         DC    A(K75),F'76'
-         DC    A(K82),F'80'
-         DC    A(K83),F'81'
+         DC    A(K28),F'41',A(K37),F'48',A(K47),F'57',A(K49),F'59'
+         DC    A(K61),F'66',A(K63),F'69',A(K73),F'73',A(K75),F'76'
+         DC    A(K82),F'80',A(K83),F'81'
          DC    A(0)
 PASDATA  CSECT
 G48      DC    X'9596A34099858183888584'
