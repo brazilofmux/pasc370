@@ -304,7 +304,7 @@ P31      DS    0H
          ST    2,84(,13)
          ST    4,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMMOVE)
+         L     15,=V(P7@MOVE)
          BALR  14,15
          L     2,3076(,10)
          L     3,3072(,10)
@@ -313,7 +313,7 @@ P31      DS    0H
          ST    2,84(,13)
          ST    4,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMMOVE)
+         L     15,=V(P7@MOVE)
          BALR  14,15
          LA    2,2952(,10)
          L     3,3076(,10)
@@ -322,7 +322,7 @@ P31      DS    0H
          ST    2,84(,13)
          ST    4,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMMOVE)
+         L     15,=V(P7@MOVE)
          BALR  14,15
 B32      EQU   P31
 L32      DS    0H
@@ -359,7 +359,7 @@ P33      DS    0H
          ST    4,84(,13)
          ST    3,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMSET)
+         L     15,=V(P7@FILL)
          BALR  14,15
 B34      EQU   P33
 L34      DS    0H

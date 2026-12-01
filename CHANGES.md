@@ -78,7 +78,18 @@ pinned so that the SHA256s in the notes reproduce.
   are PChars too, zero-based char arrays, p[i], PChar arithmetic, typed
   constants holding addresses (@v, @a[i], routines).  The PASLINE table
   is packed to the card.
-- The front end at p7 c92d5491.
+- Borland Pascal 7's Objects unit (S4c): collections, streams, ForEach,
+  FirstThat and LastThat calling a local procedure (S/370 assembler in
+  the shared unit, under `{$IFDEF CPU370}`, the target's own symbol);
+  RunError; typed object constants with their VMT link.
+- `#n` and `^X` are the character whose code is n in EBCDIC, as `chr(n)`
+  is: the cross compiler gave `#33` as ASCII's `!`, the compiler on MVS
+  as EBCDIC 33.
+- Turbo programs through PASCLG on MVS (all but those using units).
+  Move and FillChar call the run-time's own routines: libc370's memmove
+  and memset are private in PASCRT, so a program using them did not
+  link on MVS.
+- The front end at p7 9f3f966d.
 
 ## 2026-11-30
 

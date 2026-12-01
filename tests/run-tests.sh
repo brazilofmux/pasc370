@@ -43,9 +43,16 @@ for src in "$T"/*/*.pas; do
     # that copy, which keeps the line numbers
     case "$d" in
         */tp|*/tperr|*/tp7)
-            if [ "$CLG" = 1 ]; then echo "skip $n: Turbo, host-linked only"; skip=$((skip + 1)); continue; fi
             mkdir -p "$OUT/tp"
-            { printf '{$MODE TURBO}'; cat "$src"; } > "$OUT/tp/$n.pas"
+            if [ "$CLG" = 1 ]; then
+                if grep -qiw 'uses' "$src"; then
+                    echo "skip $n: Turbo units"; skip=$((skip + 1)); continue
+                fi
+                # on a card of its own: a card holds 80 columns
+                { printf '{$MODE TURBO}\n'; cat "$src"; } > "$OUT/tp/$n.pas"
+            else
+                { printf '{$MODE TURBO}'; cat "$src"; } > "$OUT/tp/$n.pas"
+            fi
             ;;
     esac
     psrc="$src"; case "$d" in */tp|*/tperr|*/tp7) psrc="$OUT/tp/$n.pas" ;; esac
@@ -112,7 +119,10 @@ for arg in ${run[@]+"${run[@]}"}; do
     esac
     # a Turbo program ends with its own code: TP's run-time error
     # number, or halt's
-    case "$tp$rc" in "1cond "*) code=$((10#${rc#cond })) ;; esac
+    case "$tp$rc" in
+        "1cond "*) code=$((10#${rc#cond })) ;;
+        "1PASC 0 ASM 0 LKED 0 GO "*) code=$((10#${rc##* })) ;;
+    esac
     { cat "$OUT/$N.out" 2>/dev/null; echo "exit $code"; } > "$OUT/$n.got"
     # the printer path drops trailing blanks: compare without them; TP
     # gives a run-time error's address, p7 its line

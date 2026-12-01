@@ -595,7 +595,7 @@ L39      DS    0H
          ST    4,84(,13)
          ST    3,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMSET)
+         L     15,=V(P7@FILL)
          BALR  14,15
          IC    2,960(,13)
          N     2,=F'255'
@@ -643,7 +643,7 @@ L39      DS    0H
          ST    4,84(,13)
          ST    3,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMSET)
+         L     15,=V(P7@FILL)
          BALR  14,15
          LA    2,3
          STC   2,1352(,13)
@@ -1129,7 +1129,7 @@ G2       DS    0F
          DC    XL1'C4'
          DC    XL1'C5'
          DC    XL1'C6'
-         DC    XL1'5A'
+         DC    XL1'21'
          DC    23XL1'00'
 G3       DS    0F
          DC    XL1'01'

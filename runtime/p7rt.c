@@ -735,6 +735,29 @@ void p7_mode(int m)
 }
 
 /* Turbo's halt: the files closed, the program ended with return code c */
+static void tpfail(int code, int line);
+
+/* Move and FillChar.  Compiled code calls these, not libc's memmove
+   and memset: PASCRT gives libc's names a private spelling, so that a
+   program's own MEMSET cannot take the library's calls (mkrtlib.py) */
+void p7_move(void *d, const void *s, int n)
+{
+    if (n > 0)
+        memmove(d, s, (size_t)n);
+}
+
+void p7_fill(void *d, int v, int n)
+{
+    if (n > 0)
+        memset(d, v, (size_t)n);
+}
+
+/* Turbo's RunError(code): a run-time error of the program's own */
+void p7_runer(int code, int line)
+{
+    tpfail(code, line);
+}
+
 void p7_halt(int code)
 {
     p7_exitcode = (short)code;
@@ -1920,7 +1943,8 @@ void p7_iochk(int line)
    to a current directory that names data sets */
 void p7_chdir(const tstr *s, int line)
 {
-    (void)s;
+    if (s[0] == 0)              /* TP: ChDir('') does nothing */
+        return;
     if (!PENDING)
         ioerr(16, 3, line);
 }

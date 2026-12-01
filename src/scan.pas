@@ -589,6 +589,10 @@ begin
    isword14 := same
 end;
 
+{ the host's character for the machine's code v (gen): #n and ^X are
+  the machine's codes, as chr is, whatever the host's characters }
+function gcharof(v: integer): char; forward;
+
 { the control character ^c's code: c's place in @A..Z[\]^_, any case
   (the code, not the host's characters: EBCDIC's letters have gaps) }
 function ctlin(s: ctlname; c: char): integer;
@@ -783,7 +787,7 @@ begin
                   nextch;
                   if strlen = strmax then error(8);
                   strlen := strlen + 1;
-                  strbuf[strlen] := chr(ctlcode(ch));
+                  strbuf[strlen] := gcharof(ctlcode(ch));
                   caretch := lower[ch];
                   nextch
                end else if ch = '#' then begin
@@ -813,7 +817,7 @@ begin
                   if i = 0 then error(3);
                   if strlen = strmax then error(8);
                   strlen := strlen + 1;
-                  strbuf[strlen] := chr(d)
+                  strbuf[strlen] := gcharof(d)
                end else begin
                   startline := lineno;
                   nextch;
@@ -1102,10 +1106,12 @@ begin
    unittop := 0;
    { TP 5.5's own symbols: VER55, and MSDOS, which selects the code
      written for TP under DOS (what p7's Turbo mode is); not CPU86 or
-     CPU87, the PC's }
-   deftop := 2;
+     CPU87, the PC's.  And the machine's, CPUSLOW32 or CPU370, for a
+     shared unit's asm blocks }
+   deftop := 3;
    defs[1] := 'ver55           ';
    defs[2] := 'msdos           ';
+   defs[3] := cpusym;      { the generator's: its asm blocks }
    cdepth := 0;
    condskip := 0;
    curunit := 0;
@@ -1261,7 +1267,9 @@ begin
       h := false;
       f := typs[t].fld;
       while f <> 0 do begin
-         if hasfile(flds[f].typ) then h := true;
+         { an object's methods are among its fields: not storage }
+         if flds[f].meth = 0 then
+            if hasfile(flds[f].typ) then h := true;
          f := flds[f].next
       end;
       hasfile := h

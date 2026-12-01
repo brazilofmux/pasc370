@@ -800,7 +800,7 @@ end;
 
 { the host character whose code is v: gchar's inverse (the table is a
   permutation) }
-function gcharof(v: integer): char;
+function gcharof;
 var
    c, r: char;
 begin
@@ -4296,7 +4296,8 @@ begin
    parg(0, d.r);
    parg(1, s.r);
    parg(2, n.r);
-   gcallrt('memmove ');
+   { not libc's memmove: PASCRT keeps it private }
+   gcallrt('p7_move ');
    freereg(n.r);
    freereg(d.r);
    freereg(s.r)
@@ -4307,7 +4308,7 @@ begin
    parg(0, x.r);
    parg(1, v.r);
    parg(2, n.r);
-   gcallrt('memset  ');
+   gcallrt('p7_fill ');   { memset, by the run-time's own name }
    freereg(v.r);
    freereg(n.r);
    freereg(x.r)
@@ -4619,6 +4620,29 @@ begin
    wvmt(t);
    writeln(cod, ')');
    pc := pc + 8
+end;
+
+{ a typed constant's pointer to object type t's table (a TStreamRec's
+  VmtLink): AL4/VL4, as Turbo's data are packed }
+procedure gdatavmt(t: integer);
+begin
+   if not discard then begin
+      write(cod, '         DC    ');
+      if typs[t].vmtsym <> 0 then write(cod, 'VL4(')
+      else write(cod, 'AL4(');
+      wvmt(t);
+      writeln(cod, ')')
+   end
+end;
+
+{ Turbo's RunError(x): run-time error x at this line }
+procedure grunerror(var x: item);
+begin
+   gload(x);
+   parg(0, x.r);
+   freereg(x.r);
+   pargimm(1, symline);
+   gcallrt('p7_runer')
 end;
 
 { object type t's virtual-method table, as data: its instances' size and

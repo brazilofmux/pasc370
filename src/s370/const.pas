@@ -24,6 +24,8 @@
    cstkov = 156;       { CSAVE: the stack-overflow stub's address }
    cscr = 160;         { CSAVE: 32 bytes of scratch, for sets }
    csavesz = 256;      { CSAVE's size }
+   cpusym = 'cpu370          ';  { the machine's conditional
+                                   symbol (units/objects.pas) }
    tprec = 256;        { Turbo: TP's file record (TextRec's layout),
                          which a file variable begins with, before
                          the run-time's state }

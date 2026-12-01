@@ -188,7 +188,7 @@ P24      DS    0H
          ST    4,84(,13)
          ST    3,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMSET)
+         L     15,=V(P7@FILL)
          BALR  14,15
 B25      EQU   P24
 L25      DS    0H
@@ -1021,7 +1021,7 @@ L44      DS    0H
          ST    4,84(,13)
          ST    3,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMSET)
+         L     15,=V(P7@FILL)
          BALR  14,15
          LA    2,1058(,13)
          LA    3,2
@@ -1098,7 +1098,7 @@ K46      EQU   *
          ST    2,84(,13)
          ST    4,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMMOVE)
+         L     15,=V(P7@MOVE)
          BALR  14,15
          LA    2,1
          LA    3,8
@@ -1187,7 +1187,7 @@ L47      DS    0H
          ST    2,84(,13)
          ST    4,88(,13)
          LA    1,80(,13)
-         L     15,=V(MEMMOVE)
+         L     15,=V(P7@MOVE)
          BALR  14,15
          L     2,1000(,13)
          SLR   3,3

@@ -94,8 +94,9 @@ begin
    strlcat := dest
 end;
 
-{ the letters' cases by UpCase, whatever the character set: in EBCDIC
-  they are 64 apart and 'a'..'z' holds other characters too }
+{ the cases without arithmetic on the character set: upcase, and its
+  inverse found by trying, as EBCDIC's letters are 64 apart and have
+  gaps (pasc370's) }
 function upc(c: char): char;
 begin
    upc := upcase(c)
