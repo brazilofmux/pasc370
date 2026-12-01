@@ -5,7 +5,25 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
-## Unreleased
+## 2026-12-01
+
+Turbo Pascal, on MVS's terms.  `{$MODE TURBO}` on a program's first
+line takes Turbo Pascal 5.5's dialect and Borland Pascal 7's
+additions; without it PASC370 is the ISO 7185 compiler it was, its
+extensions under `(*$E+*)` as before.  Held to real programs: of SWAG's
+parts Turbo Pascal 5.5 compiles, p7 compiles 561, refuses 467 by name
+as the PC's, and leaves one; 207 programs print exactly what TP prints.
+The PC is not emulated: Mem, Port, Intr, MsDos, inline, interrupt
+routines, Graph, Overlay and Turbo3 are refused, and Crt is not
+supplied.  Files are data sets, the Dos unit searches the catalog, and
+units are found by name in PASC370.UNITS on MVS.  PASC370 still
+compiles itself on TK5 (Update 6), byte for byte with the host.
+
+Built with mvslovers' cc370 at e11b81c (1.6.4-dev): as370 1.6.3 cut a
+source past 131,072 statements short, and the compiler's own assembler
+is 135,774 lines (mvslovers/cc370#955).  That cc370 also keeps the
+test after an add or subtract, so the run-time's signed branches after
+arithmetic that overflows go the right way (mvslovers/cc370#951).
 
 - **Turbo Pascal 5.5's dialect**, `{$MODE TURBO}`, from p7: Turbo's
   integers, typed constants, strings and routines, held to TP 5.5's own
@@ -97,6 +115,8 @@ pinned so that the SHA256s in the notes reproduce.
   objects, for INCLUDE), on the tape as files 5 and 6 and as XMITs;
   PASCLG and PASCC name them (docs/INSTALL-MVS.txt, section 7).
 - The front end at p7 bf352755.
+- docs/INSTALL-MVS.txt: source sent by FTP under code page 037 (TK5
+  Update 6's FTPD) loses `[ ] ^`, which PASC370 takes at 1047's places.
 
 ## 2026-11-30
 

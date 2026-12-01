@@ -113,7 +113,8 @@ built and checked by CI on its own platform, and the MVS package, whose
 SHA256s in the notes `make mvs` reproduces (`CHANGES.md`).
 
 Built and tested with Free Pascal 3.2.2 (`-Miso`) as the seed, and
-mvslovers' cc370 1.6.3 with libc370 2.29.2 for the run-time.
+mvslovers' cc370 at e11b81c (1.6.4-dev; 1.6.3's as370 cuts the
+compiler's own assembler short) with libc370 2.29.2 for the run-time.
 
 `bench/run370.py` needs `tk5-run` (or `RUNNER=`) to submit a deck and
 collect its output, and fort370's HEXIN on the guest
