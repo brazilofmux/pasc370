@@ -222,6 +222,12 @@ Characters are EBCDIC, as Hercules' default code page gives them to the
 card reader and the printers.  real is hexadecimal floating point,
 long; constants and input are converted exactly, rounded to nearest.
 
+Source that reaches MVS another way must have the same characters:
+[ ] ^ | are X'AD' X'BD' X'5F' X'6A'.  An FTP server translating with
+code page 037, as TK5 Update 6's FTPD does, puts [ ] ^ elsewhere, and
+PASC370 then refuses them as characters it does not know.  Submit
+source through the card reader, or send it binary in those codes.
+
 A run-time error (a range check, a nil pointer, a case with no match,
 reading past the end of a file...) is reported on SYSTERM with its
 source line, and ends the step with code 12.  A program interrupt is
