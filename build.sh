@@ -8,7 +8,8 @@ mkdir -p "$OUT"
 S="$P/src"
 # The compiler's source is read from card images on MVS, and editors
 # there number columns 73-80: no line of it passes column 72.
-long="$(awk 'length($0) > 72 { print FILENAME ":" FNR }' "$S"/*.pas "$S"/s370/*.pas)"
+long="$(awk 'length($0) > 72 { print FILENAME ":" FNR }' "$S"/*.pas "$S"/s370/*.pas \
+        "$P"/units/*.pas)"
 if [ -n "$long" ]; then
     echo "build.sh: source lines past column 72 (card images):"; echo "$long"
     exit 1

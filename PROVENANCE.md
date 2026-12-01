@@ -4,7 +4,7 @@ The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
 SLOW-32 tree (`pascal/`, published in
 [slow32-public](https://github.com/brazilofmux/slow32-public)), taken at
 the SLOW-32 tree's commit
-`9f3f966d` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
+`3cbead78` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
 fixed point keeps both sides honest), and pulled here by hand; each pull
@@ -22,7 +22,7 @@ updates the commit and the table below.
 
 ## Checking a copy
 
-The copied files are byte-identical to their originals at `9f3f966d`.
+The copied files are byte-identical to their originals at `3cbead78`.
 Their SHA-256 at the copy:
 
 ```

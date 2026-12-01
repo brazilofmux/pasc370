@@ -85,11 +85,12 @@ pinned so that the SHA256s in the notes reproduce.
 - `#n` and `^X` are the character whose code is n in EBCDIC, as `chr(n)`
   is: the cross compiler gave `#33` as ASCII's `!`, the compiler on MVS
   as EBCDIC 33.
-- Turbo programs through PASCLG on MVS (all but those using units).
+- Turbo programs through PASCLG on MVS, units too: each unit compiled
+  on MVS by PASCC from its stream, its object linked in by INCLUDE.
   Move and FillChar call the run-time's own routines: libc370's memmove
   and memset are private in PASCRT, so a program using them did not
   link on MVS.
-- The front end at p7 9f3f966d.
+- The front end at p7 3cbead78.
 
 ## 2026-11-30
 

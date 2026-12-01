@@ -111,12 +111,38 @@ def run(progs, out, ddin=(), ddout=()):
                     f"//ASM.SYSGO DD DSN=&&SG{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
                     f"//            SPACE=(TRK,(10,10)),\n"
                     f"//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)\n")
+        # a Turbo program's units: each compiled by PASCC from its own
+        # stream (the units it uses ahead of it), its deck to the link;
+        # the program from its stream, all of them ahead of it
+        plan = run370.unitplan(src)
+        text = open(src).read()
+        udecks = []
+        if plan:
+            text, units = plan
+            for j, (u, f, ustream) in enumerate(units):
+                jcl += f"//U{k}X{j:<5} EXEC PASCC\n//PASC.SRC DD *\n"
+                for line in ustream.split('\n'):
+                    jcl += run370.card(line) + '\n'
+                jcl += ("/*\n"
+                        f"//ASM.SYSGO DD DSN=&&U{k}X{j},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                        f"//            SPACE=(TRK,(10,10)),\n"
+                        f"//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)\n")
+                udecks.append(f'&&U{k}X{j}')
         jcl += f"//{step:<8} EXEC PASCLG\n//PASC.SRC DD *\n"
-        for line in open(src).read().split('\n'):
+        for line in text.split('\n'):
             jcl += run370.card(line) + '\n'
         jcl += "/*\n"
-        if os.path.exists(seg):
-            jcl += f"//LKED.SYSIN DD DSN=&&SG{k},DISP=(OLD,DELETE)\n"
+        # the segment's and units' decks: each a DD of LKED, named by an
+        # INCLUDE card (a DD added to a procedure step takes no
+        # concatenation after it)
+        decks = ([f'&&SG{k}'] if os.path.exists(seg) else []) + udecks
+        if decks:
+            jcl += "//LKED.SYSIN DD *\n"
+            for i in range(len(decks)):
+                jcl += f" INCLUDE OBJ{i}\n"
+            jcl += "/*\n"
+            for i, dk in enumerate(decks):
+                jcl += f"//LKED.OBJ{i:<4} DD DSN={dk},DISP=(OLD,DELETE)\n"
         jcl += f"//GO.SYSPRINT DD DSN=&&OUT{k},DISP=(OLD,PASS)\n"
         for dn, f in ddin:
             jcl += f"//GO.{dn.upper()} DD *\n"
@@ -192,9 +218,18 @@ def main():
     os.makedirs(out, exist_ok=True)
     if inst: install(out)
     bad = 0
-    # 9 steps a program; a job takes 255
-    for i in range(0, len(progs), 25):
-        bad += run(progs[i:i + 25], out, ddin, ddout)
+    # 9 steps a program, 2 more a unit; a job takes 255
+    i = 0
+    while i < len(progs):
+        n, steps = 0, 0
+        while i + n < len(progs) and n < 25:
+            plan = run370.unitplan(progs[i + n][0])
+            s = 9 + 2 * (len(plan[1]) if plan else 0)
+            if steps + s > 250: break
+            steps += s
+            n += 1
+        bad += run(progs[i:i + max(n, 1)], out, ddin, ddout)
+        i += max(n, 1)
     return 1 if bad else 0
 
 

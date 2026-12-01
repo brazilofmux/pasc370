@@ -45,9 +45,6 @@ for src in "$T"/*/*.pas; do
         */tp|*/tperr|*/tp7)
             mkdir -p "$OUT/tp"
             if [ "$CLG" = 1 ]; then
-                if grep -qiw 'uses' "$src"; then
-                    echo "skip $n: Turbo units"; skip=$((skip + 1)); continue
-                fi
                 # on a card of its own: a card holds 80 columns
                 { printf '{$MODE TURBO}\n'; cat "$src"; } > "$OUT/tp/$n.pas"
             else
