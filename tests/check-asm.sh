@@ -28,7 +28,9 @@ one() {   # source, committed assembler
     case $1 in tests/tp/*|tests/tperr/*|tests/tp7/*)
         { printf '{$MODE TURBO}'; cat "$1"; } > out/check-asm.pas; src=out/check-asm.pas
         rm -rf out/check-asm.d
-        if python3 -I bench/run370.py --streams "$src" out/check-asm.d > out/check-asm.units; then
+        # (Python on Windows ends its lines CRLF)
+        if python3 -I bench/run370.py --streams "$src" out/check-asm.d > out/check-asm.raw; then
+            tr -d '\r' < out/check-asm.raw > out/check-asm.units
             while read -r u f; do
                 one1 "out/check-asm.d/$u.pas" "${f%.pas}.asm" "$f"
             done < out/check-asm.units
@@ -73,7 +75,7 @@ elif [ "$h" != "$(cut -d' ' -f1 tests/pasc370.sha256)" ]; then
     echo "out/pasc370.pas: its assembler's SHA256 is $h, not tests/pasc370.sha256's"
     bad=$((bad+1))
 fi
-rm -rf "$tmp" "$tmp.raw" out/check-asm.msg out/check-asm.pas out/check-asm.d out/check-asm.units
+rm -rf "$tmp" "$tmp.raw" out/check-asm.msg out/check-asm.pas out/check-asm.d out/check-asm.units out/check-asm.raw
 if [ $update = 1 ]; then echo "check-asm: $n assembler files written"; exit 0; fi
 echo "check-asm: $n programs, $bad differ"
 [ $bad = 0 ]
