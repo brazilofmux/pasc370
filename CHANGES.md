@@ -90,7 +90,13 @@ pinned so that the SHA256s in the notes reproduce.
   Move and FillChar call the run-time's own routines: libc370's memmove
   and memset are private in PASCRT, so a program using them did not
   link on MVS.
-- The front end at p7 3cbead78.
+- Units on MVS: `{$UNITLIB}` and PASC370 finds each unit a program uses
+  by name in the PDS on ULIB (the run-time reads a library there as its
+  members, each after a mark line).  The package ships PASC370.UNITS
+  (Dos, Printer, Strings, Objects: source) and PASC370.UNITOBJ (their
+  objects, for INCLUDE), on the tape as files 5 and 6 and as XMITs;
+  PASCLG and PASCC name them (docs/INSTALL-MVS.txt, section 7).
+- The front end at p7 bf352755.
 
 ## 2026-11-30
 

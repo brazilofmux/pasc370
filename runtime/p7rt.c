@@ -1830,6 +1830,74 @@ static int openname(p7file *f, char *name)
     return 0;
 }
 
+/* A library read as a text file: a DD naming a partitioned data set
+   and no member gives its members, each after a mark line of chr(28)
+   and the member's name -- p7's unit library (its ulib), so that a
+   Turbo program's units are found by name in a PDS on //ULIB.  The
+   directory is read as QSAM reads one, 256-byte blocks, and taken for
+   one only if it parses: each block's used count, its entries' names,
+   the X'FF' name that ends it.  1 if f now holds the members */
+static int pdsstream(p7file *f, const char *dd)
+{
+    char mode[64], names[1000][9], mem[80], line[300];
+    unsigned char b[256];
+    int n = 0, end = 0, k;
+    FILE *d;
+    sprintf(mode, "rb,recfm=f,lrecl=256,blksize=256");
+    d = fopen(dd, mode);
+    if (!d)
+        return 0;
+    while (!end && fread(b, 1, 256, d) == 256) {
+        int used = b[0] << 8 | b[1], p = 2;
+        if (used < 2 || used > 256)
+            break;
+        while (p + 12 <= used) {
+            if (b[p] == 0xFF) {
+                end = 1;
+                break;
+            }
+            for (k = 0; k < 8; k++) {
+                int c = b[p + k];
+                if (!(isupper(c) || isdigit(c) || c == '@' || c == '#' ||
+                      c == '$' || (c == ' ' && k > 0)))
+                    break;
+            }
+            if (k < 8 || n == 1000)
+                break;
+            memcpy(names[n], b + p, 8);
+            for (k = 8; k > 0 && names[n][k - 1] == ' '; k--)
+                ;
+            names[n][k] = 0;
+            n++;
+            p += 12 + 2 * (b[p + 11] & 0x1F);
+        }
+        if (!end && p + 12 <= used)
+            break;                  /* not a directory's entries */
+    }
+    fclose(d);
+    if (!end)
+        return 0;
+    f->mem = 1;
+    f->mlen = f->mpos = 0;
+    if (f->mcap < 0)
+        f->mcap = 0;
+    for (k = 0; k < n; k++) {
+        FILE *m;
+        sprintf(mem, "%s(%s)", dd, names[k]);
+        m = fopen(mem, "r");
+        if (!m)
+            continue;
+        line[0] = 28;
+        strcpy(line + 1, names[k]);
+        strcat(line, "\n");
+        memput(f, line, (int)strlen(line));
+        while (fgets(line, sizeof line, m))
+            memput(f, line, (int)strlen(line));
+        fclose(m);
+    }
+    return 1;
+}
+
 /* writing: 0 reset, 1 rewrite, 2 append (Turbo's).  A Turbo typed or
    untyped file is opened for both reading and writing, mode 3 */
 static void openf(p7file *f, int size, int text, int writing)
@@ -1872,6 +1940,9 @@ static void openf(p7file *f, int size, int text, int writing)
             f->mcap = -1;
             goto opened;
         }
+        if (!writing && text && strncmp(name, "dd:", 3) == 0 &&
+            !strchr(name, '(') && pdsstream(f, name))
+            goto opened;            /* a library: its members */
         if (both && !writing)       /* FileMode 0: reset reads only */
             f->fp = fopen(name, p7_filemode == 0 ? "rb" : "r+b");
         else if (writing == 1 && !text && size > 0 && size <= 32760) {

@@ -12,9 +12,14 @@ into out/mvs:
                  libc370
   PASCRT.upd     the same library as IEBUPDTE input, for a system
                  without RECEIVE; either one will do
-  PASC370.aws    both libraries, IEBCOPY unloaded, and PASCLG and PASCC,
-                 on a standard-label tape for Hercules: one IEBCOPY job
-                 installs it all (section 0)
+  UNITS.xmit     the PDS UNITS: Turbo Pascal's units Dos, Printer,
+                 Strings and Objects, their source, where PASC370 finds
+                 a unit a program uses by name (section 7)
+  UNITOBJ.xmit   the PDS UNITOBJ: the same units compiled, object decks
+                 for the linkage editor to INCLUDE
+  PASC370.aws    all four libraries, IEBCOPY unloaded, and PASCLG and
+                 PASCC, on a standard-label tape for Hercules: one
+                 IEBCOPY job installs it all (section 0)
   jcl/PASCLG.jcl the compile-assemble-link-go procedure
   jcl/PASCC.jcl  compile and assemble only, into an object library:
                  for segments
@@ -36,10 +41,11 @@ PASCLG on the guest.
 
 PASC370.aws is the whole package on a standard-label tape, volume
 PASC70: the compiler's load library and the run-time library, IEBCOPY
-unloaded, then PASCLG and PASCC.  Mount it on a tape drive (from the
-Hercules console, devinit 480 PASC370.aws, with the file where
-Hercules looks) and run one job; then go on at section 3.  Sections 1
-and 2, the XMIT files, are the same libraries the other way.
+unloaded, then PASCLG and PASCC, then the units' two libraries. Mount
+it on a tape drive (from the Hercules console, devinit 480
+PASC370.aws, with the file where Hercules looks) and run one job; then
+go on at section 3. Sections 1 and 2, the XMIT files, are the same
+libraries the other way.
 
     //RESTORE  EXEC PGM=IEBCOPY
     //SYSPRINT DD SYSOUT=*
@@ -51,10 +57,20 @@ and 2, the XMIT files, are the same libraries the other way.
     //            UNIT=SYSDA,SPACE=(CYL,(3,1,10))
     //PASCRT   DD DSN=HERC01.PASC370.PASCRT,DISP=(NEW,CATLG),
     //            UNIT=SYSDA,SPACE=(CYL,(2,1,100))
+    //TAPE5    DD DSN=PASC370.UNITS,UNIT=TAPE,VOL=SER=PASC70,
+    //            LABEL=(5,SL),DISP=OLD
+    //TAPE6    DD DSN=PASC370.UNITOBJ,UNIT=TAPE,VOL=SER=PASC70,
+    //            LABEL=(6,SL),DISP=OLD
+    //UNITS    DD DSN=HERC01.PASC370.UNITS,DISP=(NEW,CATLG),
+    //            UNIT=SYSDA,SPACE=(CYL,(1,1,10))
+    //UNITOBJ  DD DSN=HERC01.PASC370.UNITOBJ,DISP=(NEW,CATLG),
+    //            UNIT=SYSDA,SPACE=(CYL,(1,1,10))
     //SYSUT3   DD UNIT=SYSDA,SPACE=(CYL,(1,1))
     //SYSIN    DD *
      COPY INDD=TAPE1,OUTDD=LOADLIB
      COPY INDD=TAPE2,OUTDD=PASCRT
+     COPY INDD=TAPE5,OUTDD=UNITS
+     COPY INDD=TAPE6,OUTDD=UNITOBJ
     /*
 
   The libraries take their DCBs from the tape; IEB154I for each
@@ -63,8 +79,9 @@ and 2, the XMIT files, are the same libraries the other way.
   into PROCLIB members, or copy them into a job.  For a new release
   into the libraries you have, give LOADLIB and PASCRT DISP=OLD (no
   SPACE) and replace their members: COPY INDD=((TAPE1,R)),OUTDD=LOADLIB,
-  and the same for TAPE2.  bench/tape-test.py runs this job on TK5 and
-  then a program through PASCLG with the libraries it made.
+  and the same for the others.  bench/tape-test.py runs this job on
+  TK5, then a program through PASCLG with the libraries it made, and a
+  Turbo program using a unit from them.
 
 
 1.  Getting the XMIT files aboard
@@ -75,8 +92,8 @@ guest as a sequential data set, RECFM=FB, LRECL=80, BLKSIZE=3120, as
 binary: FTP in binary mode to a data set allocated with that DCB, or
 IND$FILE without ASCII/CRLF, or any way that keeps the bytes.  (The test
 harness carries it as hexadecimal cards and turns it back with a small
-utility; see bench/run370.py.)  Say it lands in HERC01.PASC370.XMIT1
-and HERC01.PASC370.XMIT2.
+utility; see bench/run370.py.)  Say they land in HERC01.PASC370.XMIT1
+to XMIT4.
 
 
 2.  RECEIVE
@@ -89,8 +106,16 @@ From TSO, or in batch under IKJEFT01:
     RECEIVE INDATASET('HERC01.PASC370.XMIT2') -
       DATASET('HERC01.PASC370.PASCRT') NOPROMPT
 
+    RECEIVE INDATASET('HERC01.PASC370.XMIT3') -
+      DATASET('HERC01.PASC370.UNITS') NOPROMPT
+    RECEIVE INDATASET('HERC01.PASC370.XMIT4') -
+      DATASET('HERC01.PASC370.UNITOBJ') NOPROMPT
+
 The first makes the load library holding PASC370; the second the
-run-time library, about 165 members and 20 aliases of object decks.
+run-time library, about 230 members and 45 aliases of object decks;
+the third and fourth the units' source and objects.  PASCLG names
+UNITS and UNITOBJ, so install them even for ISO programs (or take
+their DDs out of the procedure).
 
 Or, without RECEIVE, make PASCRT from PASCRT.upd (FB/80, binary as
 above) with IEBUPDTE:
@@ -108,7 +133,8 @@ above) with IEBUPDTE:
 
 jcl/PASCLG.jcl compiles, assembles, links and runs a program.  Copy it
 into a procedure library, or put it instream after the JOB card, and
-change the data set names in it to where PASC370 and PASCRT are.  Then:
+change the data set names in it to where PASC370, PASCRT, UNITS and
+UNITOBJ are.  Then:
 
     //RUN      EXEC PASCLG,MEM=HELLO
 
@@ -228,3 +254,60 @@ first, its last line too, and SYSTERM says which abend it was.
               numbers in 73-80.  pasc370's own source keeps to 72.
   routines    any size: the code generator cuts what two base
               registers cannot reach into segments.
+
+
+7.  Turbo Pascal, and units
+---------------------------
+
+{$MODE TURBO} on a program's first line makes it Turbo Pascal 5.5's
+dialect, and Borland Pascal 7's additions (strings, units, objects,
+PChar, ...), on this machine: EBCDIC, its own files (section 5), no PC
+underneath (Mem, Port, Intr and the like are refused by name).
+
+A program that uses units says {$UNITLIB} too: PASC370 then finds each
+unit it uses, and the units those use, by name in the library on the
+PASC step's ULIB DD, which PASCLG points at PASC370.UNITS.  The units'
+objects are linked by INCLUDE cards, one a unit, from UNITOBJ:
+
+    //RUN      EXEC PASCLG
+    //PASC.SRC DD *
+    {$MODE TURBO}{$UNITLIB}
+    program words;
+    uses strings;
+    var b: array [0..40] of char;
+    begin
+       strcopy(b, 'hello, '); strcat(b, 'units');
+       writeln(strupper(b))
+    end.
+    /*
+    //LKED.SYSIN DD *
+     INCLUDE UNITOBJ(STRINGS)
+    /*
+
+A unit used by another must be INCLUDEd too: Objects uses Dos, so a
+program using Objects INCLUDEs DOS and OBJECTS.  The units supplied:
+
+  DOS      Turbo's Dos unit on data sets: FindFirst and FindNext search
+           the catalog under your prefix, GetFAttr, GetFTime, FSearch,
+           FExpand, the date and time, the environment; no directories
+  PRINTER  Lst, a SYSOUT data set
+  STRINGS  Borland Pascal 7's PChar routines
+  OBJECTS  Borland Pascal 7's collections and streams
+
+Crt is not supplied: its screens are a PC terminal's escape sequences,
+nothing to a 3270 or a printer.
+
+A unit of your own: compile it with PASCC ({$MODE TURBO}{$UNITLIB} on
+its first line, if it uses others), its object into a library of your
+own; put its source in UNITS as a member named for the unit (its
+first eight letters), or in a library of your own that also holds the
+supplied units you use, named by ULIB= on the EXEC (the run-time reads
+one library there: libc370 does not follow a DD concatenation); and
+INCLUDE its object.  A unit's member is its
+source as written: the run-time reads a PDS on ULIB as its members one
+after another, each after a mark line naming it.
+
+The source library is in PASC370's EBCDIC, the characters Hercules'
+card reader and 3270 give: [ ] ^ | are X'AD' X'BD' X'5F' X'6A', where
+code page 037 has others.  bench/units-test.py compiles, links and
+runs programs using Objects, Strings and Dos this way on TK5.

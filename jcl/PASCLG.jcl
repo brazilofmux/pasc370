@@ -22,14 +22,23 @@
 //*  them in an object library (with a DD for it).  So is FORTRAN
 //*  called through the fortran directive.
 //*
+//*  Turbo Pascal's units ({$MODE TURBO}{$UNITLIB} on the first line):
+//*  PASC370 finds each unit the program uses by name in the library
+//*  ULIB names (PASC370.UNITS: Dos, Printer, Strings, Objects; add
+//*  your own), and IEWL takes their objects from UNITOBJ by INCLUDE
+//*  cards in //LKED.SYSIN, one a unit: " INCLUDE UNITOBJ(DOS)".
+//*
 //*  REGION=8192K for the compiler: its tables take 3.6M of stack.
 //*
-//PASCLG   PROC SRCLIB='HERC01.PASC370.SRC',MEM=
+//PASCLG   PROC SRCLIB='HERC01.PASC370.SRC',MEM=,
+//            ULIB='HERC01.PASC370.UNITS',
+//            UNITOBJ='HERC01.PASC370.UNITOBJ'
 //PASC     EXEC PGM=PASC370,REGION=8192K
 //STEPLIB  DD DSN=HERC01.PASC370.LOAD,DISP=SHR
 //SYSPRINT DD SYSOUT=*
 //SYSTERM  DD SYSOUT=*
 //SRC      DD DSN=&SRCLIB(&MEM),DISP=SHR
+//ULIB     DD DSN=&ULIB,DISP=SHR
 //OBJ      DD DISP=(NEW,PASS),UNIT=SYSDA,
 //            SPACE=(CYL,(2,2)),
 //            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)
@@ -49,6 +58,7 @@
 //SYSLIN   DD DSN=*.ASM.SYSGO,DISP=(OLD,DELETE)
 //         DD DDNAME=SYSIN
 //SYSLIB   DD DSN=HERC01.PASC370.PASCRT,DISP=SHR
+//UNITOBJ  DD DSN=&UNITOBJ,DISP=SHR
 //SYSLMOD  DD DSN=&&LOAD(GO),DISP=(NEW,PASS),UNIT=SYSDA,
 //            SPACE=(TRK,(30,10,5))
 //SYSUT1   DD UNIT=SYSDA,SPACE=(CYL,(5,5))

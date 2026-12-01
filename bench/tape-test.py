@@ -46,10 +46,12 @@ def main():
     os.makedirs(out, exist_ok=True)
     pascclg = ''.join(l for l in open(os.path.join(REPO, 'jcl', 'PASCLG.jcl'))
                       if not l.startswith('//*'))
-    pascclg = (pascclg.replace('HERC01.PASC370.LOAD', 'HERC01.PASC370.TAPE.LOAD')
-                      .replace('HERC01.PASC370.PASCRT', 'HERC01.PASC370.TAPE.PASCRT'))
+    for lib in ('LOAD', 'PASCRT', 'UNITS', 'UNITOBJ'):
+        pascclg = pascclg.replace(f"'HERC01.PASC370.{lib}'", f"'HERC01.PASC370.TAPE.{lib}'")
+        pascclg = pascclg.replace(f"HERC01.PASC370.{lib},", f"HERC01.PASC370.TAPE.{lib},")
     jcl = JOBCARD
-    for dsn in ('HERC01.PASC370.TAPE.LOAD', 'HERC01.PASC370.TAPE.PASCRT'):
+    for dsn in ('HERC01.PASC370.TAPE.LOAD', 'HERC01.PASC370.TAPE.PASCRT',
+                'HERC01.PASC370.TAPE.UNITS', 'HERC01.PASC370.TAPE.UNITOBJ'):
         jcl += (f"//DEL{dsn[-4:]}  EXEC PGM=IEFBR14\n"
                 f"//DD1      DD DSN={dsn},DISP=(MOD,DELETE),\n"
                 f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n")
@@ -64,10 +66,20 @@ def main():
 //            UNIT=SYSDA,SPACE=(CYL,(3,1,10))
 //PASCRT   DD DSN=HERC01.PASC370.TAPE.PASCRT,DISP=(NEW,CATLG),
 //            UNIT=SYSDA,SPACE=(CYL,(2,1,100))
+//TAPE5    DD DSN=PASC370.UNITS,UNIT=TAPE,VOL=SER=PASC70,
+//            LABEL=(5,SL),DISP=OLD
+//TAPE6    DD DSN=PASC370.UNITOBJ,UNIT=TAPE,VOL=SER=PASC70,
+//            LABEL=(6,SL),DISP=OLD
+//UNITS    DD DSN=HERC01.PASC370.TAPE.UNITS,DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(CYL,(1,1,10))
+//UNITOBJ  DD DSN=HERC01.PASC370.TAPE.UNITOBJ,DISP=(NEW,CATLG),
+//            UNIT=SYSDA,SPACE=(CYL,(1,1,10))
 //SYSUT3   DD UNIT=SYSDA,SPACE=(CYL,(1,1))
 //SYSIN    DD *
  COPY INDD=TAPE1,OUTDD=LOADLIB
  COPY INDD=TAPE2,OUTDD=PASCRT
+ COPY INDD=TAPE5,OUTDD=UNITS
+ COPY INDD=TAPE6,OUTDD=UNITOBJ
 /*
 //PROC     EXEC PGM=IEBGENER,COND=(0,NE)
 //SYSPRINT DD SYSOUT=Z
@@ -87,6 +99,20 @@ begin
    for i := 1 to 100 do s := s + i;
    writeln('installed from tape: ', s:1)
 end.
+/*
+//RUN2     EXEC PASCLG
+//PASC.SRC DD *
+{$MODE TURBO}{$UNITLIB}
+program tapeu;
+uses strings;
+var b: array [0..20] of char;
+begin
+   strcopy(b, 'from'); strcat(b, ' units');
+   writeln(strupper(b), ' ', strlen(b))
+end.
+/*
+//LKED.SYSIN DD *
+ INCLUDE UNITOBJ(STRINGS)
 /*
 """
     deck = os.path.join(out, 'tape.jcl')
@@ -108,8 +134,12 @@ end.
         print('RUN', step, m.group(1) if m else 'did not run')
     loaded = len(re.findall(r'IEB154I', text))
     print(f'IEBCOPY loaded {loaded} members')
-    if 'installed from tape: 5050' in text and 'PASCLG   PROC' in text:
-        print('tape-test: the package installed from PASC370.aws compiles and runs a program')
+    for step in ('PASC', 'ASM', 'LKED', 'GO'):
+        m = re.search(rf'PASCTAPE\s+RUN2\s+{step}\s+\S+\s+(RC= \d+|AB \S+)', text)
+        print('RUN2', step, m.group(1) if m else 'did not run')
+    if 'installed from tape: 5050' in text and 'PASCLG   PROC' in text and 'FROM UNITS 10' in text:
+        print('tape-test: the package installed from PASC370.aws compiles and runs a program, '
+              'and one using a unit from PASC370.UNITS')
         return 0
     print(f'tape-test: FAIL, see {out}/tape.out')
     return 1

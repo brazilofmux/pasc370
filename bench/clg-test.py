@@ -34,7 +34,9 @@ MARK = run370.MARK
 def install(out):
     jcl = JOBCARD
     for k, (xm, dsn) in enumerate((('PASC370.xmit', 'HERC01.PASC370.LOAD'),
-                                   ('PASCRT.xmit', 'HERC01.PASC370.PASCRT'))):
+                                   ('PASCRT.xmit', 'HERC01.PASC370.PASCRT'),
+                                   ('UNITS.xmit', 'HERC01.PASC370.UNITS'),
+                                   ('UNITOBJ.xmit', 'HERC01.PASC370.UNITOBJ'))):
         jcl += (f"//DEL{k}     EXEC PGM=IEFBR14\n"
                 f"//DD1      DD DSN=HERC01.PASC370.INSTX{k},DISP=(MOD,DELETE),\n"
                 f"//            SPACE=(TRK,(1)),UNIT=SYSDA\n"
@@ -62,9 +64,9 @@ def install(out):
     run370.run_deck(deck, os.path.join(out, 'install.out'))
     text = open(os.path.join(out, 'install.out'), 'rb').read().decode('latin-1')
     ok = len(re.findall(r'PASCCLG\s+RCV\d\s+IKJEFT01\s+RC= 0000', text))
-    if ok != 2:
+    if ok != 4:
         sys.exit(f'clg-test: install failed, see {out}/install.out')
-    print('installed HERC01.PASC370.LOAD and HERC01.PASC370.PASCRT')
+    print('installed HERC01.PASC370.LOAD, PASCRT, UNITS and UNITOBJ')
 
 
 def proc():

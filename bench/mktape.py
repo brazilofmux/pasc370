@@ -7,6 +7,8 @@ the libraries straight from it, with no 3270 file transfer.
   file 2  PASC370.PASCRT  the run-time library, IEBCOPY unloaded
   file 3  PASCLG.JCL      the compile-assemble-link-go procedure, FB 80
   file 4  PASCC.JCL       the compile-and-assemble procedure, FB 80
+  file 5  PASC370.UNITS   Turbo's units, their source, IEBCOPY unloaded
+  file 6  PASC370.UNITOBJ the units compiled, IEBCOPY unloaded
 
 The unloads are those in PASC370.xmit and PASCRT.xmit (out/mvs): a TSO
 TRANSMIT of a library is its IEBCOPY unload in NETDATA records, and the
@@ -168,11 +170,16 @@ def main():
     for dsn, xmit in (('PASC370.LOAD', 'PASC370.xmit'), ('PASC370.PASCRT', 'PASCRT.xmit')):
         recs, lrecl, blksize = unload(os.path.join(REPO, 'out', 'mvs', xmit))
         files.append((dsn, 'V', blksize, lrecl, 'S', vs_blocks(recs, blksize)))
+    units = []
+    for dsn, xmit in (('PASC370.UNITS', 'UNITS.xmit'), ('PASC370.UNITOBJ', 'UNITOBJ.xmit')):
+        recs, lrecl, blksize = unload(os.path.join(REPO, 'out', 'mvs', xmit))
+        units.append((dsn, 'V', blksize, lrecl, 'S', vs_blocks(recs, blksize)))
     for name in ('PASCLG', 'PASCC'):
         jcl = open(os.path.join(REPO, 'jcl', name + '.jcl')).read().split('\n')
         if jcl and jcl[-1] == '':
             jcl = jcl[:-1]
         files.append((name + '.JCL', 'F', 3120, 80, 'B', fb_blocks(jcl, 80, 3120)))
+    files += units
     t = Aws(out)
     t.block(ebc('VOL1', 4) + ebc(VOLSER, 6) + ebc('0', 1) + ebc('', 5) + ebc('', 25) + ebc('PASC370', 10) + ebc('', 29))
     for seq, (dsn, recfm, blksize, lrecl, battr, blocks) in enumerate(files, 1):

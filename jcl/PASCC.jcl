@@ -9,13 +9,18 @@
 //*  eight; a program that declares them external, linked by PASCLG
 //*  with the segment's deck in //LKED.SYSIN, calls them.
 //*
+//*  A Turbo unit of your own compiles here too, into OBJLIB, its
+//*  source added to the library ULIB names so that programs using it
+//*  find it ({$MODE TURBO}{$UNITLIB}, as PASCLG's notes say).
+//*
 //PASCC    PROC SRCLIB='HERC01.PASC370.SRC',MEM=,
-//            OBJLIB='HERC01.PASC370.OBJ'
+//            OBJLIB='HERC01.PASC370.OBJ',ULIB='HERC01.PASC370.UNITS'
 //PASC     EXEC PGM=PASC370,REGION=8192K
 //STEPLIB  DD DSN=HERC01.PASC370.LOAD,DISP=SHR
 //SYSPRINT DD SYSOUT=*
 //SYSTERM  DD SYSOUT=*
 //SRC      DD DSN=&SRCLIB(&MEM),DISP=SHR
+//ULIB     DD DSN=&ULIB,DISP=SHR
 //OBJ      DD DISP=(NEW,PASS),UNIT=SYSDA,
 //            SPACE=(CYL,(2,2)),
 //            DCB=(RECFM=FB,LRECL=80,BLKSIZE=3120)

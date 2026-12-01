@@ -51,11 +51,11 @@ out/rt/p7stub.o: runtime/p7stub.asm
 	@mkdir -p out/rt
 	$(MVSCLOCK) as370 -o $@ $<
 
-mvs: out/mvs/PASC370.xmit out/mvs/PASCRT.upd out/mvs/PASC370.aws
+mvs: out/mvs/PASC370.xmit out/mvs/PASCRT.upd out/mvs/UNITS.xmit out/mvs/PASC370.aws
 
 # The package on a standard-label tape for Hercules: IEBCOPY loads the
 # libraries from it with no file transfer (bench/mktape.py)
-out/mvs/PASC370.aws: out/mvs/PASC370.xmit out/mvs/PASCRT.upd jcl/PASCLG.jcl jcl/PASCC.jcl bench/mktape.py Makefile
+out/mvs/PASC370.aws: out/mvs/PASC370.xmit out/mvs/PASCRT.upd out/mvs/UNITS.xmit jcl/PASCLG.jcl jcl/PASCC.jcl bench/mktape.py Makefile
 	python3 -I bench/mktape.py out/mvs/PASC370.aws
 
 # The compiler, compiled by itself (the host build), as an MVS load module
@@ -73,6 +73,12 @@ out/mvs/PASC370.xmit: out/pasc370 runtime
 out/mvs/PASCRT.upd: out/pasc370 runtime bench/mkrtlib.py bench/xmitpds.py
 	@mkdir -p out/mvs
 	$(MVSCLOCK) python3 -I bench/mkrtlib.py $@
+
+# Turbo's units for MVS: UNITS.xmit (their source, which PASC370 reads
+# by name from ULIB) and UNITOBJ.xmit (their objects, for INCLUDE)
+out/mvs/UNITS.xmit: out/pasc370 runtime bench/mkunits.py bench/xmitpds.py units/*.pas
+	@mkdir -p out/mvs
+	$(MVSCLOCK) python3 -I bench/mkunits.py
 
 check: all runtime
 	sh tests/run-tests.sh
