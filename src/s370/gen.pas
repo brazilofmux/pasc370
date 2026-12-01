@@ -987,6 +987,12 @@ begin
    pc := pc + 8
 end;
 
+{ the bytes TP's record adds to a standard file: tprec in Turbo mode }
+function stdrec: integer;
+begin
+   if turbo then stdrec := tprec else stdrec := 0
+end;
+
 { b and d for a static variable, its item address adr at least gbase:
   a program's in PASGLOB (from R13 within 4K); a segment's own in its
   CSECT, and the standard files, its program's, by name }
@@ -1022,7 +1028,10 @@ begin
          writeln(cod, ')');
          pc := pc + 8
       end else begin
-         d := csavesz + k;
+         { each standard file has TP's record too in Turbo mode, which
+           gstdfile did not yet know of }
+         d := csavesz + k div stdsize * (stdsize + stdrec) +
+              k mod stdsize;
          near := true
       end
    end else if separate then gfarglob(s, adr - gbase)
@@ -1777,8 +1786,8 @@ begin
       writeln(obj, 'PASGLOB  CSECT');
       writeln(obj, 'CSAVE    DS    ', csavesz div 8:1, 'D');
       writeln(obj, '         ENTRY P7@INPUT,P7@OUTPT');
-      writeln(obj, 'P7@INPUT DS    ', stdsize:1, 'X');
-      writeln(obj, 'P7@OUTPT DS    ', stdsize:1, 'X');
+      writeln(obj, 'P7@INPUT DS    ', stdsize + stdrec:1, 'X');
+      writeln(obj, 'P7@OUTPT DS    ', stdsize + stdrec:1, 'X');
       writeln(obj, 'PASLINE  CSECT');
       writeln(obj, 'PASLTAB  DS    0F');
       writeln(obj, 'PASCODE  CSECT');
@@ -2319,8 +2328,10 @@ begin
    { p7_init(argc, argv, input, output, csave, globals, their size) }
    ss('MVC     ', cplist, 8, 13, 0, 2);
    gla(15, inlab);
+   if turbo then rx('LA      ', 15, tprec, 0, 15);
    rx('ST      ', 15, cplist + 8, 0, 13);
    gla(15, outlab);
+   if turbo then rx('LA      ', 15, tprec, 0, 15);
    rx('ST      ', 15, cplist + 12, 0, 13);
    rx('ST      ', 13, cplist + 16, 0, 13);
    rx('LA      ', 15, csavesz, 0, 13);
@@ -2388,7 +2399,7 @@ begin
    end else begin
       wps('DS      ');
       writeln(cod, size:1, 'X');
-      gglobal := gbase + csavesz + globsize
+      gglobal := gbase + csavesz + globsize + stdn * stdrec
    end;
    wsect(ncode);
    globsize := globsize + (size + 7) div 8 * 8
@@ -2436,6 +2447,15 @@ end;
 procedure pargadr(k: integer; var x: item);
 begin
    gaddrto(15, x);
+   parg(k, 15)
+end;
+
+{ parameter word k: file f as the run-time sees it -- in Turbo mode
+  past TP's record, which the variable begins with }
+procedure pargfile(k: integer; var f: item);
+begin
+   gaddrto(15, f);
+   if turbo then rx('LA      ', 15, tprec, 0, 15);
    parg(k, 15)
 end;
 
@@ -3113,7 +3133,7 @@ begin
    pargadr(0, x);
    pargimm(1, n);
    parg(2, w.r);
-   pargadr(3, f);
+   pargfile(3, f);
    gcallrt('p7_wrs  ');
    freereg(w.r);
    gfree(x)
@@ -3309,7 +3329,7 @@ begin
    pargreal(0, x.r);
    parg(2, w.r);
    parg(3, d.r);
-   pargadr(4, f);
+   pargfile(4, f);
    gcallrt('p7_wrr  ');
    freereg(d.r);
    freereg(w.r);
@@ -3320,13 +3340,13 @@ end;
 
 procedure gfilecall(o: opname; var f: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    gcallrt(o)
 end;
 
 procedure gfileopen(o: opname; var f: item; n: integer; text: boolean);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    pargimm(1, n);
    pargimm(2, ord(text));
    gcallrt(o)
@@ -3335,7 +3355,7 @@ end;
 { x := o(f), an integer (a real if real); f keeps its register }
 procedure gfilefn(o: opname; var f, x: item; real: boolean);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    fsave(false);
    callc(o);
    if real then rx('STD     ', 0, cscr + 8, 0, 13);
@@ -3353,7 +3373,7 @@ end;
 
 procedure gfbuf(var f, x: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    gcallrt('p7_fbuf ');
    x.r := getreg;
    rr('LR      ', x.r, 15);
@@ -3366,7 +3386,7 @@ procedure gfilebuf(var x: item);
 var
    r: integer;
 begin
-   pargadr(0, x);
+   pargfile(0, x);
    gcallrt('p7_fbuf ');
    if x.mode = mind then r := x.r else r := getreg;
    rr('LR      ', r, 15);
@@ -3382,7 +3402,7 @@ var
    i: integer;
 begin
    for i := 0 to n - 1 do parg(i, physg(slotj[rh - n + i]));
-   pargadr(n, f);
+   pargfile(n, f);
    gcallrt(o);
    for i := 1 to n do freereg(2)
 end;
@@ -3391,6 +3411,7 @@ end;
 procedure glocalfile(o: opname; adr: integer);
 begin
    frx('LA      ', 15, adr);
+   if turbo then rx('LA      ', 15, tprec, 0, 15);
    parg(0, 15);
    gcallrt(o)
 end;
@@ -3409,6 +3430,7 @@ begin
    writeln(cod, '''');
    dend;
    gla(15, lab);
+   if turbo then rx('LA      ', 15, tprec, 0, 15);
    parg(0, 15);
    pargimm(1, k);
    gla(15, n);
@@ -3422,7 +3444,7 @@ end;
   open that follows, s is freed }
 procedure gfname(var f, s: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    pargadr(1, s);
    pargimm(2, typs[s.typ].hi - typs[s.typ].lo + 1);
    gcallrt('p7_fname');
@@ -3432,7 +3454,7 @@ end;
 { x := o(f), a boolean; f's register, if any, is freed first }
 procedure gfilepred(o: opname; var f, x: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    gcallrt(o);
    gfree(f);
    x.r := getreg;
@@ -3854,7 +3876,7 @@ end;
 
 procedure gfilestr(var f, x: item; n: integer);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    pargadr(1, x);
    pargimm(2, n);
    gcallrt('p7_rdt  ');
@@ -4103,7 +4125,7 @@ procedure gwrtstr(var x, w, f: item);
 begin
    pargadr(0, x);
    parg(1, w.r);
-   pargadr(2, f);
+   pargfile(2, f);
    gcallrt('p7_wrt  ');
    freereg(w.r);
    gfree(x)
@@ -4114,7 +4136,7 @@ end;
 { o(f, s): s a Turbo string (assign, rename) }
 procedure gfilestr2(o: opname; var f, s: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    pargadr(1, s);
    gcallrt(o);
    gfree(s)
@@ -4123,7 +4145,7 @@ end;
 { o(f, n), n loaded (seek) }
 procedure gfileint(o: opname; var f, n: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    parg(1, n.r);
    gcallrt(o);
    freereg(n.r)
@@ -4133,7 +4155,7 @@ end;
   write) }
 procedure gfilevar(o: opname; var f, x: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    pargadr(1, x);
    gcallrt(o);
    gfree(x)
@@ -4142,7 +4164,7 @@ end;
 { reset or rewrite of an untyped file, its record size n loaded }
 procedure gfileopenr(o: opname; var f, n: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    parg(1, n.r);
    pargimm(2, 0);
    gcallrt(o);
@@ -4155,7 +4177,7 @@ end;
   got as wide as got is (a word is two bytes) }
 procedure gblock(o: opname; var f, x, n, got: item);
 begin
-   pargadr(0, f);
+   pargfile(0, f);
    parg(1, x.r);
    parg(2, n.r);
    if got.mode = mconst then pargimm(3, 0)

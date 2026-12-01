@@ -4,7 +4,7 @@ The front end here is a copy of p7, the ISO 7185 Pascal compiler in the
 SLOW-32 tree (`pascal/`, published in
 [slow32-public](https://github.com/brazilofmux/slow32-public)), taken at
 the SLOW-32 tree's commit
-`e6a82db9` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
+`61093e30` on 2026-11-30 (first taken at `a775e8c8` on 2026-11-29). It is a copy, not a submodule: the S/370 port
 must be able to change without breaking SLOW-32, and the other way
 round. Front-end fixes are made in p7 first, gated there (the self-host
 fixed point keeps both sides honest), and pulled here by hand; each pull
@@ -22,17 +22,17 @@ updates the commit and the table below.
 
 ## Checking a copy
 
-The copied files are byte-identical to their originals at `e6a82db9`.
+The copied files are byte-identical to their originals at `61093e30`.
 Their SHA-256 at the copy:
 
 ```
 d5210f6cb251d8ab5c0330bde5127768bcc00cdebecea37e0fb4ba3823bb9524  src/head.pas
-176f6a852c19c094c418b43f50619b0fa0d5643ce5b21407762c894e822ad6dd  src/parse.pas
-9d1bd91dcf3f493b1ba381b8bbc427334ce179b35a4efc309e0d3601fd429fd6  src/scan.pas
-cf0329ccbf7adb71366c59c56d98f23ccaf0d82e2c617b7474e078430aba2572  src/types.pas
+fc98b982a1b008368d516a8700d9c09613bf481f6e672dac3146b20cb6766114  src/parse.pas
+bcd7bd05b6f78c42a3c13dd508b6f950e939153170c78a20ce62741e4ed592e8  src/scan.pas
+a13f1b0a90b0a0030b6fa2d11c5cf7a5a331d804a26d039240a471dbb86036ee  src/types.pas
 7508061b7b056d8624b3b18ca04bd47ad79f88c7695ac4f1ab3863029b9aeb4a  src/vars.pas
-446da4a4ae33d3861234f1061c8b0c08c2383e8dbf09da0e06aa420a429b76d8  src/s32/const.pas
-d4cb9f38a10ff62956f52f84bdb7d7d813fe0f27806244140d9206f4d273ab05  src/s32/gen.pas
+c54231fdb12de1bfc3addfb377e31f4f0222ac27404ff03ded384a89a4134c43  src/s32/const.pas
+6f3606c46d7c9427320cdfd25249d8e323a9639fd5e8a19aa621a6b509a33fec  src/s32/gen.pas
 b7e3609c9adc5cfa6927c556dbd0422432b1cc7e75815d6bad739cc08b40d36d  src/s32/type.pas
 b59981976cccf88178b3b4f5b09a3d73ab77c3ce4b639408e16419edbabad8c9  src/s32/var.pas
 ```

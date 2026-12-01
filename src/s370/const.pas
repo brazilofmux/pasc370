@@ -24,6 +24,9 @@
    cstkov = 156;       { CSAVE: the stack-overflow stub's address }
    cscr = 160;         { CSAVE: 32 bytes of scratch, for sets }
    csavesz = 256;      { CSAVE's size }
+   tprec = 256;        { Turbo: TP's file record (TextRec's layout),
+                         which a file variable begins with, before
+                         the run-time's state }
    extlen = 8;         { the characters of a name known outside: the
                          linkage editor's }
    unitlen = 4;        { a Turbo unit's name: its exports are '@', its

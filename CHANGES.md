@@ -67,7 +67,14 @@ pinned so that the SHA256s in the notes reproduce.
   run-time's, so a unit may use Random alone; char arrays of any bounds
   as strings.  A variable cast to a narrower ordinal, `word(l)`, is its
   low-order bytes, as TP programs mean it, on a big-endian machine too.
-- The front end at p7 e6a82db9.
+- TP's file records (S5): a Turbo file variable begins with TP's
+  256-byte TextRec, which the run-time keeps (Mode, RecSize, Name,
+  BufPtr) as TP's does.  Text-file device drivers: a program's
+  OpenFunc, InOutFunc, FlushFunc and CloseFunc are called through the
+  record, reading and writing its buffer.  A text file may be read as
+  an untyped one for a while by writing its Mode and RecSize, as
+  SWAG's programs do.
+- The front end at p7 61093e30.
 
 ## 2026-11-30
 

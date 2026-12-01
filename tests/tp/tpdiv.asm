@@ -4,8 +4,8 @@ PASCODE  CSECT
 PASGLOB  CSECT
 CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
-P7@INPUT DS    88X
-P7@OUTPT DS    88X
+P7@INPUT DS    344X
+P7@OUTPT DS    344X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -33,8 +33,10 @@ PASMAIN  DS    0H
          ST    0,76(,13)
          MVC   80(8,13),0(2)
          LA    15,256(,13)
+         LA    15,256(,15)
          ST    15,88(,13)
-         LA    15,344(,13)
+         LA    15,600(,13)
+         LA    15,256(,15)
          ST    15,92(,13)
          ST    13,96(,13)
          LA    15,256(,13)
@@ -58,29 +60,37 @@ PASMAIN  DS    0H
          L     15,=V(P7@MODE)
          BALR  14,15
          SLR   2,2
-         STH   2,440(,13)
+         STH   2,952(,13)
          LA    2,6
          L     15,=A(G5)
          ST    15,80(,13)
          LA    15,6
          ST    15,84(,13)
          ST    2,88(,13)
-         LA    15,344(,13)
+         LA    15,600(,13)
+         LA    15,256(,15)
          ST    15,92(,13)
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
-         LA    15,344(,13)
+         LA    15,600(,13)
+         LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,600(,13)
+         LA    15,256(,15)
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@TEND)
          BALR  14,15
          LA    15,6
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LH    2,440(,13)
+         LH    2,952(,13)
          LA    3,5
          LTR   2,2
          BC    7,L6
@@ -95,20 +105,28 @@ L6       DS    0H
          LR    2,3
          SLL   2,16
          SRA   2,16
-         STH   2,432(,13)
-         LH    2,432(,13)
+         STH   2,944(,13)
+         LH    2,944(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
-         LA    15,344(,13)
+         LA    15,600(,13)
+         LA    15,256(,15)
          ST    15,88(,13)
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-         LA    15,344(,13)
+         LA    15,600(,13)
+         LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,600(,13)
+         LA    15,256(,15)
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@TEND)
          BALR  14,15
          LA    15,9
          ST    15,80(,13)

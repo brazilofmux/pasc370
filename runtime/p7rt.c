@@ -138,6 +138,67 @@ static int p7_argc;
 static char **p7_argv;
 static int fill(p7file *f);
 static void tunname(p7file *f);
+
+/* Turbo's file records (p7 S5).  In Turbo mode a file variable begins
+   with TP's record, TextRec's layout (a FileRec is its first 128
+   bytes), and the run-time is given the address past it.  Its words
+   and pointers are this machine's, big-endian, as the program's own
+   FileRec and TextRec fields read them. */
+#define TPREC 256
+#define TP_HANDLE 0
+#define TP_MODE 2
+#define TP_SIZE 4           /* BufSize, or a FileRec's RecSize */
+#define TP_PRIV 6           /* p7's: 1, a device driver's file */
+#define TP_BPOS 8
+#define TP_BEND 10
+#define TP_BPTR 12
+#define TP_OPEN 16
+#define TP_INOUT 20
+#define TP_FLUSH 24
+#define TP_CLOSE 28
+#define TP_NAME 48
+#define TP_BUF 128
+enum { fmClosed = 0xD7B0, fmInput, fmOutput, fmInOut };
+
+static unsigned char *tprec(p7file *f)
+{
+    return (unsigned char *)f - TPREC;
+}
+
+static unsigned tpw(p7file *f, int o)
+{
+    unsigned short v;
+    memcpy(&v, tprec(f) + o, 2);
+    return v;
+}
+
+static void tpsetw(p7file *f, int o, unsigned v)
+{
+    unsigned short w = (unsigned short)v;
+    memcpy(tprec(f) + o, &w, 2);
+}
+
+static void *tpp(p7file *f, int o)
+{
+    void *p;
+    memcpy(&p, tprec(f) + o, sizeof p);
+    return p;
+}
+
+static void tpsetp(p7file *f, int o, void *p)
+{
+    memcpy(tprec(f) + o, &p, sizeof p);
+}
+
+static int tpdrv(p7file *f);
+static void drvclose(p7file *f);
+static void drvput(p7file *f, int c);
+static int drvget(p7file *f);
+static int drvopen(p7file *f, int writing);
+static void tpstd(p7file *f, unsigned mode);
+static void tpopened(p7file *f, int writing);
+static void tpassign(p7file *f, const char *name);
+static void tpfollow(p7file *f);
 static int rafile(p7file *f);
 void p7_done(void);
 static void *hrealloc(void *p, int n);
@@ -328,6 +389,8 @@ static void forget(p7file *f)
 
 void p7_fcls(p7file *f)
 {
+    if (tpdrv(f) && f->mode != 0)
+        drvclose(f);
     lout(f, 0);
     if (f->fp && f->fp != stdin && f->fp != stdout)
         fclose(f->fp);
@@ -484,6 +547,10 @@ static int islf(int c)
 
 static void outc(int c, p7file *f)
 {
+    if (tpdrv(f)) {                 /* a program's device driver */
+        drvput(f, c);
+        return;
+    }
     if (turbo && f->text && !f->mem && f->mode == 2) {
         if (c == TCR || (islf(c) && !f->eoln)) {
             /* an empty line is a blank, as writeln makes it: libc370
@@ -511,7 +578,7 @@ static void outc(int c, p7file *f)
 
 static void outn(const char *s, int n, p7file *f)
 {
-    if (turbo && f->text && !f->mem && f->mode == 2) {
+    if (turbo && f->text && (tpdrv(f) || !f->mem) && f->mode == 2) {
         while (n-- > 0)
             outc((unsigned char)*s++, f);
         return;
@@ -605,6 +672,11 @@ void p7_wln(p7file *f)
 {
     if (wfile(f, 0))
         return;
+    if (tpdrv(f)) {                 /* a driver sees TP's CR LF */
+        drvput(f, 13);
+        drvput(f, 10);
+        return;
+    }
     if (f->col == 0)
         outc(' ', f);
     if (f->mem) {
@@ -618,7 +690,9 @@ void p7_page(p7file *f)
 {
     if (wfile(f, 0))
         return;
-    if (f->mem)
+    if (tpdrv(f))
+        drvput(f, '\f');
+    else if (f->mem)
         fputc_('\f', f);
     else {
         lout(f, 0);
@@ -639,6 +713,10 @@ void p7_mode(int m)
 {
     turbo = m & 1;
     n87 = (m & 2) != 0;
+    if (turbo) {                    /* input and output, TP's records */
+        tpstd(p7_in, fmInput);
+        tpstd(p7_out, fmOutput);
+    }
 }
 
 /* Turbo's halt: the files closed, the program ended with return code c */
@@ -1256,13 +1334,18 @@ static void *heap_get(int n)
    so the CSAVE words that call left (its registers, the parameter
    list) are kept and put back; the stack limit at 148 stays the
    run-time's own.  An integer result is its 16 bits */
-static int heaperr(int n)
+static int callfn1(void *fn, int arg)
 {
     int keep[36], r;
     memcpy(keep, p7_csave + 1, sizeof keep);
-    r = p7callf(p7_heaperror, p7_csave, n);
+    r = p7callf(fn, p7_csave, arg);
     memcpy(p7_csave + 1, keep, sizeof keep);
     return (short)r;
+}
+
+static int heaperr(int n)
+{
+    return callfn1(p7_heaperror, n);
 }
 
 /* the heap as New and GetMem want it: HeapError asked when it is full */
@@ -1669,6 +1752,8 @@ void p7_asgn(p7file *f, const tstr *s)
     memcpy(tnames[k].name, s + 1, s[0]);
     tnames[k].name[s[0]] = 0;
     tnames[k].f = f;
+    if (turbo)
+        tpassign(f, tnames[k].name);
 }
 
 /* the name to open file f by, into name (64 bytes): a data set's,
@@ -1706,6 +1791,9 @@ static void openf(p7file *f, int size, int text, int writing)
     const char *tn = turbo ? tname(f) : 0;
     int i, both = turbo && !text;
     if (PENDING)
+        return;
+    /* a text file a program's device driver serves */
+    if (turbo && text && drvopen(f, writing))
         return;
     if (f == p7_in || f == p7_out) {
         if (f->mode != (writing ? 2 : 1))
@@ -1780,6 +1868,7 @@ opened:
     f->eoln = 0;
     f->col = 0;
     f->last = !writing;
+    tpopened(f, writing);
 }
 
 /* ------------------------------------------------------ Turbo's files */
@@ -1941,7 +2030,9 @@ int p7_dgfatr(p7file *f, unsigned short *a) __asm__("P7DGFATR");
 int p7_dgfatr(p7file *f, unsigned short *a)
 {
     char name[64];
-    const char *tn = tname(f);
+    const char *tn;
+    f = (p7file *)((unsigned char *)f + TPREC);   /* past TP's record */
+    tn = tname(f);
     if (!tn || mvsname(tn, name) || !dsexists(name))
         return 2;
     *a = 0x20;
@@ -1953,7 +2044,9 @@ int p7_dsfatr(p7file *f, int attr) __asm__("P7DSFATR");
 int p7_dsfatr(p7file *f, int attr)
 {
     char name[64];
-    const char *tn = tname(f);
+    const char *tn;
+    f = (p7file *)((unsigned char *)f + TPREC);   /* past TP's record */
+    tn = tname(f);
     (void)attr;
     if (!tn || mvsname(tn, name) || !dsexists(name))
         return 2;
@@ -1964,7 +2057,9 @@ int p7_dgftim(p7file *f, int *t) __asm__("P7DGFTIM");
 int p7_dgftim(p7file *f, int *t)
 {
     char name[64], level[64], *dot;
-    const char *tn = tname(f);
+    const char *tn;
+    f = (p7file *)((unsigned char *)f + TPREC);   /* past TP's record */
+    tn = tname(f);
     DSLIST **l;
     if (!tn || mvsname(tn, name) || strncmp(name, "dd:", 3) == 0)
         return 6;
@@ -2018,6 +2113,12 @@ void p7_close(p7file *f)
         ioerr(0, 103, 0);
         return;
     }
+    if (tpdrv(f)) {
+        drvclose(f);
+        return;
+    }
+    if (turbo)
+        tpsetw(f, TP_MODE, fmClosed);
     lout(f, 0);
     if (f->fp && f->fp != stdin && f->fp != stdout)
         fclose(f->fp);
@@ -2026,6 +2127,176 @@ void p7_close(p7file *f)
     f->fp = 0;
     f->mode = 0;
     forget(f);
+}
+
+/* ------------------------------------------ Turbo's file records (S5) */
+
+/* the run-time's own OpenFunc, InOutFunc, FlushFunc and CloseFunc, as
+   Assign puts them: a mark, never called */
+static char tpnative;
+
+/* Assign: the record as TP's Assign leaves it */
+static void tpassign(p7file *f, const char *name)
+{
+    unsigned char *r = tprec(f);
+    size_t k = strlen(name);
+    memset(r, 0, TPREC);
+    tpsetw(f, TP_MODE, fmClosed);
+    tpsetw(f, TP_SIZE, 128);
+    tpsetp(f, TP_BPTR, r + TP_BUF);
+    tpsetp(f, TP_OPEN, &tpnative);
+    tpsetp(f, TP_INOUT, &tpnative);
+    tpsetp(f, TP_FLUSH, &tpnative);
+    tpsetp(f, TP_CLOSE, &tpnative);
+    if (k > 79)
+        k = 79;
+    memcpy(r + TP_NAME, name, k);
+}
+
+/* input and output: assigned to the console, open */
+static void tpstd(p7file *f, unsigned mode)
+{
+    if (!f)
+        return;
+    tpassign(f, "");
+    tpsetw(f, TP_MODE, mode);
+    tpsetw(f, TP_HANDLE, mode == fmInput ? 0 : 1);
+}
+
+/* a text file a program's device driver serves */
+static int tpdrv(p7file *f)
+{
+    return turbo && tpw(f, TP_PRIV) == 1;
+}
+
+/* one of a driver's functions, of the record: its result, an I/O
+   error if not 0 */
+static int drvcall(p7file *f, int o)
+{
+    void *fn = tpp(f, o);
+    int r;
+    if (!fn || fn == &tpnative)
+        return 0;
+    r = callfn1(fn, (int)tprec(f));
+    if (r)
+        ioerr(0, r, 0);
+    return r;
+}
+
+/* Reset, Rewrite, Append of a text file whose OpenFunc is a program's:
+   1 if so (done) */
+static int drvopen(p7file *f, int writing)
+{
+    void *fn = tpp(f, TP_OPEN);
+    if (!fn || fn == &tpnative)
+        return 0;
+    forget(f);
+    if (nopen < 256)
+        open_files[nopen++] = f;
+    tpsetw(f, TP_PRIV, 1);
+    tpsetw(f, TP_MODE, writing == 0 ? fmInput : writing == 1 ? fmOutput
+                                                             : fmInOut);
+    tpsetw(f, TP_BPOS, 0);
+    tpsetw(f, TP_BEND, 0);
+    f->fp = 0;
+    f->mem = 0;
+    f->mode = writing ? 2 : 1;
+    f->state = 0;
+    f->text = 1;
+    f->size = 1;
+    f->eoln = 0;
+    f->col = 0;
+    f->last = !writing;
+    drvcall(f, TP_OPEN);
+    if (tpw(f, TP_MODE) == fmInOut)     /* Append: output from here */
+        tpsetw(f, TP_MODE, fmOutput);
+    return 1;
+}
+
+/* a driver's next character, EOF at its end */
+static int drvget(p7file *f)
+{
+    unsigned char *b;
+    unsigned pos;
+    if (tpw(f, TP_BPOS) >= tpw(f, TP_BEND)) {
+        tpsetw(f, TP_BPOS, 0);
+        tpsetw(f, TP_BEND, 0);
+        drvcall(f, TP_INOUT);
+        if (tpw(f, TP_BPOS) >= tpw(f, TP_BEND))
+            return EOF;
+    }
+    b = tpp(f, TP_BPTR);
+    pos = tpw(f, TP_BPOS);
+    tpsetw(f, TP_BPOS, pos + 1);
+    return b[pos] == 26 ? EOF : b[pos];   /* ^Z, the end, as TP has it */
+}
+
+static void drvput(p7file *f, int c)
+{
+    unsigned char *b = tpp(f, TP_BPTR);
+    unsigned pos = tpw(f, TP_BPOS);
+    b[pos] = (unsigned char)c;
+    tpsetw(f, TP_BPOS, pos + 1);
+    if (pos + 1 >= tpw(f, TP_SIZE))
+        drvcall(f, TP_INOUT);
+}
+
+/* Close of a driver's file: the buffer written, then CloseFunc */
+static void drvclose(p7file *f)
+{
+    if (tpw(f, TP_MODE) == fmOutput && tpw(f, TP_BPOS) > 0)
+        drvcall(f, TP_INOUT);
+    drvcall(f, TP_CLOSE);
+    tpsetw(f, TP_MODE, fmClosed);
+    tpsetw(f, TP_PRIV, 0);
+    f->mode = 0;
+    forget(f);
+}
+
+/* the end of a Read, Readln, Write or Writeln of a text file */
+void p7_tend(p7file *f)
+{
+    if (tpdrv(f) && f->mode != 0)
+        drvcall(f, TP_FLUSH);
+}
+
+/* an open file's record after the run-time's own open; its Handle a
+   DOS-like number, 5 up, as there is no file descriptor */
+static void tpopened(p7file *f, int writing)
+{
+    if (!turbo)
+        return;
+    tpsetw(f, TP_PRIV, 0);
+    tpsetw(f, TP_MODE, !f->text ? fmInOut : writing ? fmOutput : fmInput);
+    tpsetw(f, TP_HANDLE, f->fp == stdin ? 0 : f->fp == stdout ? 1
+                                                : 4 + (unsigned)nopen);
+    if (!f->text)
+        tpsetw(f, TP_SIZE, (unsigned)f->size);
+}
+
+/* a program may write Mode and RecSize itself, TP's way of reading a
+   text file as an untyped one for a while: the run-time follows.  The
+   file's place is past the line read (TP's, past its buffer) */
+static void tpfollow(p7file *f)
+{
+    unsigned m;
+    if (!turbo || !f->text || f->mode == 0 || tpdrv(f) || f->mem)
+        return;
+    m = tpw(f, TP_MODE);
+    if (m == fmInOut && f->mode != 3) {
+        lout(f, 0);
+        f->mode = 3;
+        f->size = tpw(f, TP_SIZE) ? (int)tpw(f, TP_SIZE) : 1;
+    } else if (m == fmInput && f->mode == 3) {
+        f->mode = 1;
+        f->size = 1;
+        f->state = 0;
+        f->last = 1;
+    } else if (m == fmOutput && f->mode == 3) {
+        f->mode = 2;
+        f->size = 1;
+    } else if (f->mode == 3)
+        f->size = tpw(f, TP_SIZE) ? (int)tpw(f, TP_SIZE) : 1;
 }
 
 /* the data set f is assigned, fully qualified, into name; 0 or 1 */
@@ -2118,6 +2389,7 @@ static int rafile(p7file *f)
 {
     if (PENDING)
         return 1;
+    tpfollow(f);
     if (f->mode != 3)
         return ioerr(0, 103, 0);
     return 0;
@@ -2215,6 +2487,26 @@ void p7_rwrt(p7file *f, int size, int text)
 static int nextline(p7file *f)
 {
     int c, n = 0;
+    if (tpdrv(f)) {
+        /* a driver's characters, to TP's line end: a CR (an LF after
+           it passed over) or an LF; its blanks are its own */
+        c = drvget(f);
+        if (c == EOF)
+            return 0;
+        while (c != EOF && c != 13 && c != 10 && c != '\n') {
+            lroom(f, n + 1);
+            f->lbuf[n++] = (char)c;
+            c = drvget(f);
+        }
+        if (c == 13) {
+            c = drvget(f);
+            if (c != 10 && c != EOF)
+                tpsetw(f, TP_BPOS, tpw(f, TP_BPOS) - 1);
+        }
+        f->llen = n;
+        f->lpos = 0;
+        return 1;
+    }
     if (!f->mem) {
         /* a record at a time: fgets, as fgetc per character is dear */
         lroom(f, 256);
@@ -2252,6 +2544,7 @@ static int fill(p7file *f)
 {
     if (PENDING)
         return 1;
+    tpfollow(f);
     if (f->mode != 1)
         return ioerr(14, f->mode == 0 ? 103 : 104, 0);
     if (f->state != 0)
