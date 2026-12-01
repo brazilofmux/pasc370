@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -61,7 +59,7 @@ PASMAIN  DS    0H
          BALR  14,15
          L     15,=V(@OBJS000)
          BALR  14,15
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -77,12 +75,13 @@ PASMAIN  DS    0H
          BALR  14,15
 K14      EQU   *
          LA    9,8(,9)
+         LR    2,15
          LA    9,8(,9)
          LA    2,3
-         STH   2,446(,13)
+         STH   2,438(,13)
          LA    2,9
-         STH   2,448(,13)
-         LA    2,440(,13)
+         STH   2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -94,7 +93,7 @@ K14      EQU   *
 K15      EQU   *
          LA    9,4(,9)
          LA    9,8(,9)
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -106,7 +105,7 @@ K15      EQU   *
 K16      EQU   *
          LA    9,4(,9)
          LA    9,8(,9)
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -118,7 +117,7 @@ K16      EQU   *
 K17      EQU   *
          LA    9,4(,9)
          LA    9,8(,9)
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -135,7 +134,7 @@ K17      EQU   *
 K18      EQU   *
          LA    9,4(,9)
          LA    9,16(,9)
-         LA    2,456(,13)
+         LA    2,448(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -151,8 +150,9 @@ K18      EQU   *
          BALR  14,15
 K19      EQU   *
          LA    9,8(,9)
+         LR    2,15
          LA    9,8(,9)
-         LA    2,456(,13)
+         LA    2,448(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)

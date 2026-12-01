@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -139,18 +137,18 @@ L20      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(27)
 L21      DS    0H
-         STH   15,440(,13)
+         STH   15,432(,13)
 L19      DS    0H
          LR    0,10
          L     15,=A(P14)
          BALR  14,15
 K23      EQU   *
 L22      DS    0H
-         LH    15,440(,13)
+         LH    15,432(,13)
          C     15,0(,9)
          BC    8,L18
          A     15,=F'1'
-         STH   15,440(,13)
+         STH   15,432(,13)
          BC    15,L19
 L18      DS    0H
          LA    9,4(,9)
@@ -472,9 +470,9 @@ L34      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(33)
 L35      DS    0H
-         STH   15,440(,13)
+         STH   15,432(,13)
 L33      DS    0H
-         LH    2,440(,13)
+         LH    2,432(,13)
          BCTR  2,0
          L     1,=A(G7)
          AR    2,1
@@ -494,11 +492,11 @@ L33      DS    0H
          L     15,=V(P7@IOCHK)
          BALR  14,15
 L36      DS    0H
-         LH    15,440(,13)
+         LH    15,432(,13)
          C     15,0(,9)
          BC    8,L32
          A     15,=F'1'
-         STH   15,440(,13)
+         STH   15,432(,13)
          BC    15,L33
 L32      DS    0H
          LA    9,4(,9)

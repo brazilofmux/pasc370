@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -61,9 +59,12 @@ PASMAIN  DS    0H
          BALR  14,15
          L     15,=V(@ACCT000)
          BALR  14,15
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
+         L     2,0(,9)
+         L     3,=V(@ACCT004)
+         ST    3,0(,2)
          L     2,0(,9)
          LA    3,100
          S     9,=F'8'
@@ -72,10 +73,11 @@ PASMAIN  DS    0H
          LR    0,10
          L     15,=V(@ACCT001)
          BALR  14,15
-K8       EQU   *
+K9       EQU   *
          LA    9,8(,9)
+         LR    2,15
          LA    9,8(,9)
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -86,10 +88,10 @@ K8       EQU   *
          LR    0,10
          L     15,=V(@ACCT002)
          BALR  14,15
-K9       EQU   *
+K10      EQU   *
          LA    9,8(,9)
          LA    9,8(,9)
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -100,20 +102,20 @@ K9       EQU   *
          LR    0,10
          L     15,=V(@ACCT002)
          BALR  14,15
-K10      EQU   *
+K11      EQU   *
          LA    9,8(,9)
          LA    9,8(,9)
          S     9,=F'256'
          LA    15,0(,9)
          ST    15,80(,13)
-         L     15,=A(G11)
+         L     15,=A(G12)
          ST    15,84(,13)
          LA    15,5
          ST    15,88(,13)
          LA    1,80(,13)
          L     15,=V(P7@SARR)
          BALR  14,15
-         LA    15,446(,13)
+         LA    15,442(,13)
          ST    15,80(,13)
          LA    15,10
          ST    15,84(,13)
@@ -123,7 +125,7 @@ K10      EQU   *
          L     15,=V(P7@SASG)
          BALR  14,15
          LA    9,256(,9)
-         LA    2,440(,13)
+         LA    2,432(,13)
          S     9,=F'8'
          ST    2,0(,9)
          L     2,0(,9)
@@ -132,7 +134,7 @@ K10      EQU   *
          LR    0,10
          L     15,=V(@ACCT003)
          BALR  14,15
-K12      EQU   *
+K13      EQU   *
          LA    9,4(,9)
          LR    2,15
          SLR   3,3
@@ -153,7 +155,7 @@ K12      EQU   *
          L     15,=V(P7@WRC)
          BALR  14,15
          SLR   2,2
-         LA    15,446(,13)
+         LA    15,442(,13)
          ST    15,80(,13)
          ST    2,84(,13)
          LA    15,344(,13)
@@ -172,8 +174,8 @@ K12      EQU   *
          L     15,=V(P7@IOCHK)
          BALR  14,15
          LA    9,8(,9)
-B7       EQU   P1
-L7       DS    0H
+B8       EQU   P1
+L8       DS    0H
          LA    9,Q1-0(10)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
@@ -187,20 +189,20 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K8),F'7'
-         DC    A(K9),F'8'
-         DC    A(K10),F'9'
-         DC    A(K12),F'11'
+         DC    A(K9),F'7'
+         DC    A(K10),F'8'
+         DC    A(K11),F'9'
+         DC    A(K13),F'11'
          DC    A(0)
 PASDATA  CSECT
-G11      DC    X'8193898385'
+G12      DC    X'8193898385'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'
          DC    X'404040404040404040404040404040'
 PASGLOB  CSECT
-G6       DS    0D
-         DS    20X
+G7       DS    0D
+         DS    24X
 GLOBSIZE EQU   *-PASGLOB
          END   P7@GO
 * pasc370: 0 errors

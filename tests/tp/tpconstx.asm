@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -108,7 +106,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@SARR)
          BALR  14,15
-         LA    15,440(,13)
+         LA    15,432(,13)
          ST    15,80(,13)
          LA    15,255
          ST    15,84(,13)
@@ -118,7 +116,7 @@ PASMAIN  DS    0H
          L     15,=V(P7@SASG)
          BALR  14,15
          LA    9,256(,9)
-         IC    2,440(,13)
+         IC    2,432(,13)
          N     2,=F'255'
          SLR   3,3
          ST    2,80(,13)
@@ -128,7 +126,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-         IC    2,441(,13)
+         IC    2,433(,13)
          N     2,=F'255'
          SLR   3,3
          ST    2,80(,13)
@@ -158,7 +156,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@SARR)
          BALR  14,15
-         LA    15,440(,13)
+         LA    15,432(,13)
          ST    15,80(,13)
          LA    15,255
          ST    15,84(,13)
@@ -168,7 +166,7 @@ PASMAIN  DS    0H
          L     15,=V(P7@SASG)
          BALR  14,15
          LA    9,256(,9)
-         IC    2,440(,13)
+         IC    2,432(,13)
          N     2,=F'255'
          SLR   3,3
          ST    2,80(,13)
@@ -178,7 +176,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-         IC    2,442(,13)
+         IC    2,434(,13)
          N     2,=F'255'
          LA    3,1
          ST    2,80(,13)
@@ -188,7 +186,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-         IC    2,443(,13)
+         IC    2,435(,13)
          N     2,=F'255'
          LA    3,1
          ST    2,80(,13)
@@ -198,7 +196,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-         IC    2,444(,13)
+         IC    2,436(,13)
          N     2,=F'255'
          LA    3,1
          ST    2,80(,13)
@@ -395,9 +393,9 @@ PASMAIN  DS    0H
          LR    14,3
          CR    2,3
          BC    2,L12
-         STC   15,696(,13)
+         STC   15,688(,13)
 L13      DS    0H
-         IC    2,696(,13)
+         IC    2,688(,13)
          N     2,=F'255'
          S     9,=F'32'
          L     15,=A(G15)
@@ -422,7 +420,7 @@ L18      DS    0H
          LA    9,32(,9)
          LTR   2,2
          BC    8,L19
-         IC    2,696(,13)
+         IC    2,688(,13)
          N     2,=F'255'
          LA    3,1
          ST    2,80(,13)
@@ -439,12 +437,12 @@ L18      DS    0H
          BALR  14,15
 L19      DS    0H
 L14      DS    0H
-         IC    15,696(,13)
+         IC    15,688(,13)
          N     15,=F'255'
          C     15,0(,9)
          BC    8,L12
          A     15,=F'1'
-         STC   15,696(,13)
+         STC   15,688(,13)
          BC    15,L13
 L12      DS    0H
          LA    9,4(,9)
@@ -482,9 +480,9 @@ L22      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(32)
 L23      DS    0H
-         STH   15,704(,13)
+         STH   15,696(,13)
 L21      DS    0H
-         LH    2,704(,13)
+         LH    2,696(,13)
          L     15,=A(G25)
          CL    2,=F'255'
          BC    2,L26
@@ -503,7 +501,7 @@ L27      DS    0H
          LR    2,0
          LTR   2,2
          BC    8,L28
-         LH    2,704(,13)
+         LH    2,696(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -519,11 +517,11 @@ L27      DS    0H
          BALR  14,15
 L28      DS    0H
 L24      DS    0H
-         LH    15,704(,13)
+         LH    15,696(,13)
          C     15,0(,9)
          BC    8,L20
          A     15,=F'1'
-         STH   15,704(,13)
+         STH   15,696(,13)
          BC    15,L21
 L20      DS    0H
          LA    9,4(,9)

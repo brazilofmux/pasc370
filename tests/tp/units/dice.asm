@@ -1,7 +1,6 @@
 * pasc370: ISO 7185 Pascal for S/370, segment DICE#C
 DICE#C   CSECT
          EXTRN P7@INPUT,P7@OUTPT
-         EXTRN P7@RSEED
 * roll
 P3       DS    0H
          ENTRY @DICE001
@@ -24,7 +23,7 @@ P3       DS    0H
          DC    AL1(25),AL3(8)
          LA    2,6
          ST    2,84(,13)
-         L     15,=A(P7@RSEED+0)
+         L     15,=V(P7RSEED)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@RAND)

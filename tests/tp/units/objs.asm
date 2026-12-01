@@ -1,7 +1,6 @@
 * pasc370: ISO 7185 Pascal for S/370, segment OBJS#C
 OBJS#C   CSECT
          EXTRN P7@INPUT,P7@OUTPT
-         EXTRN P7@RSEED
 * a.init
 P3       DS    0H
          ENTRY @OBJS001
@@ -22,12 +21,15 @@ P3       DS    0H
          L     15,152(,13)
          BALR  14,15
          DC    AL1(25),AL3(20)
+         LA    15,1
+         ST    15,3040(,10)
          L     2,3072(,10)
          LH    3,3078(,10)
          STH   3,0(,2)
 B11      EQU   P3
 L11      DS    0H
          LA    9,Q3-0(10)
+         L     15,3040(,10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
          BCR   15,14

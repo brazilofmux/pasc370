@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -60,14 +58,14 @@ PASMAIN  DS    0H
          L     15,=V(P7@MODE)
          BALR  14,15
          L     2,=F'30000'
-         STH   2,440(,13)
-         LH    2,440(,13)
-         LH    3,440(,13)
+         STH   2,432(,13)
+         LH    2,432(,13)
+         LH    3,432(,13)
          AR    2,3
          SLL   2,16
          SRA   2,16
-         STH   2,448(,13)
-         LH    2,448(,13)
+         STH   2,440(,13)
+         LH    2,440(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -87,8 +85,8 @@ PASMAIN  DS    0H
          L     15,=V(P7@IOCHK)
          BALR  14,15
          L     2,=F'100000'
-         ST    2,456(,13)
-         L     2,456(,13)
+         ST    2,448(,13)
+         L     2,448(,13)
          LA    3,3
          LR    1,2
          MR    0,3
@@ -99,8 +97,8 @@ PASMAIN  DS    0H
          DC    AL1(19),AL3(12)
 L6       DS    0H
          LR    2,0
-         ST    2,456(,13)
-         L     2,456(,13)
+         ST    2,448(,13)
+         L     2,448(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -119,7 +117,7 @@ L6       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LH    2,440(,13)
+         LH    2,432(,13)
          A     2,=F'2000'
          BC    14,L7
          L     15,152(,13)
@@ -137,8 +135,8 @@ L7       DS    0H
 L8       DS    0H
          SLL   2,16
          SRA   2,16
-         STH   2,448(,13)
-         LH    2,448(,13)
+         STH   2,440(,13)
+         LH    2,440(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -157,7 +155,7 @@ L8       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LH    2,440(,13)
+         LH    2,432(,13)
          LA    3,2
          LR    1,2
          MR    0,3
@@ -179,7 +177,7 @@ L9       DS    0H
 L10      DS    0H
          SLL   2,16
          SRA   2,16
-         STH   2,448(,13)
+         STH   2,440(,13)
          LA    2,11
          L     15,=A(G11)
          ST    15,80(,13)

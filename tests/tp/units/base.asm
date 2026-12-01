@@ -1,7 +1,6 @@
 * pasc370: ISO 7185 Pascal for S/370, segment BASE#C
 BASE#C   CSECT
          EXTRN P7@INPUT,P7@OUTPT
-         EXTRN P7@RSEED
 * shout
 P3       DS    0H
          ENTRY @BASE003

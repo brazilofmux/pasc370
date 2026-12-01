@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -99,9 +97,9 @@ L14      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(14)
 L15      DS    0H
-         STH   15,448(,13)
+         STH   15,440(,13)
 L13      DS    0H
-         LH    2,448(,13)
+         LH    2,440(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -116,11 +114,11 @@ L13      DS    0H
          L     15,=V(P7@IOCHK)
          BALR  14,15
 L16      DS    0H
-         LH    15,448(,13)
+         LH    15,440(,13)
          C     15,0(,9)
          BC    8,L12
          A     15,=F'1'
-         STH   15,448(,13)
+         STH   15,440(,13)
          BC    15,L13
 L12      DS    0H
          LA    9,4(,9)
@@ -247,16 +245,16 @@ PASMAIN  DS    0H
          L     15,=V(P7@MODE)
          BALR  14,15
          SLR   2,2
-         STH   2,440(,13)
+         STH   2,432(,13)
 B3       EQU   P1
 L3       DS    0H
          LA    9,Q1-0(10)
-         LH    2,440(,13)
+         LH    2,432(,13)
          A     2,=F'1'
          SLL   2,16
          SRA   2,16
-         STH   2,440(,13)
-         LH    2,440(,13)
+         STH   2,432(,13)
+         LH    2,432(,13)
          LA    3,3
          CR    2,3
          LA    2,1
@@ -266,7 +264,7 @@ L3       DS    0H
          BC    8,L24
          BC    15,L3
 L24      DS    0H
-         LH    2,440(,13)
+         LH    2,432(,13)
          LA    3,3
          CR    2,3
          LA    2,1
@@ -300,7 +298,7 @@ L25      DS    0H
 B2       EQU   P1
 L2       DS    0H
          LA    9,Q1-0(10)
-         LH    2,440(,13)
+         LH    2,432(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -347,9 +345,9 @@ L30      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(31)
 L31      DS    0H
-         STH   15,440(,13)
+         STH   15,432(,13)
 L29      DS    0H
-         LH    2,440(,13)
+         LH    2,432(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -363,7 +361,7 @@ L29      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LH    2,440(,13)
+         LH    2,432(,13)
          LA    3,4
          CR    2,3
          LA    2,1
@@ -372,14 +370,14 @@ L29      DS    0H
          LTR   2,2
          BC    8,L33
          LA    2,9
-         STH   2,440(,13)
+         STH   2,432(,13)
 L33      DS    0H
 L32      DS    0H
-         LH    15,440(,13)
+         LH    15,432(,13)
          C     15,0(,9)
          BC    8,L28
          A     15,=F'1'
-         STH   15,440(,13)
+         STH   15,432(,13)
          BC    15,L29
 L28      DS    0H
          LA    9,4(,9)

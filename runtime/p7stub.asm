@@ -18,7 +18,7 @@ P7STUB   CSECT
          ENTRY P7SPIE
          ENTRY P7GETV
          ENTRY P7FREEM
-         ENTRY P7CALLP
+         ENTRY P7CALLP,P7CALLF
          USING P7ERRS,15
 P7ERRS   SLR   0,0
          IC    0,0(,14)
@@ -120,6 +120,29 @@ P7CALLP  STM   14,12,12(13)
          L     10,60(,13)
          LR    0,10
          BALR  14,15
+         ST    12,76(,13)
+         LR    13,11
+         LM    14,12,12(13)
+         BR    14
+*
+* P7CALLF(proc, csave, arg): a Pascal function of one integer called
+* from C (Turbo's HeapError), as P7CALLP calls; its argument the word
+* at 0(9), where a Pascal call leaves it, and its result, in R15,
+* returned to C in R15 (put in C's save area for the LM).  The C side
+* keeps CSAVE's words the call may change (p7rt.c's heaperr).
+P7CALLF  STM   14,12,12(13)
+         LR    11,13
+         L     15,0(,1)
+         L     2,8(,1)
+         L     13,4(,1)
+         L     12,76(,13)
+         MVC   76(4,13),76(11)
+         L     9,56(,13)
+         L     10,60(,13)
+         ST    2,0(,9)
+         LR    0,10
+         BALR  14,15
+         ST    15,16(,11)
          ST    12,76(,13)
          LR    13,11
          LM    14,12,12(13)

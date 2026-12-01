@@ -1,7 +1,6 @@
 * pasc370: ISO 7185 Pascal for S/370, segment ACCT#C
 ACCT#C   CSECT
          EXTRN P7@INPUT,P7@OUTPT
-         EXTRN P7@RSEED
 * account.init
 P3       DS    0H
          ENTRY @ACCT001
@@ -22,24 +21,26 @@ P3       DS    0H
          L     15,152(,13)
          BALR  14,15
          DC    AL1(25),AL3(18)
+         LA    15,1
+         ST    15,3040(,10)
          L     2,3072(,10)
          L     3,3076(,10)
-         ST    3,0(,2)
+         ST    3,4(,2)
          L     2,3072(,10)
          SLR   3,3
-         STH   3,4(,2)
+         STH   3,8(,2)
          L     2,3072(,10)
          S     9,=F'256'
          LA    15,0(,9)
          ST    15,80(,13)
-         L     15,=A(G7)
+         L     15,=A(G8)
          ST    15,84(,13)
          LA    15,6
          ST    15,88(,13)
          LA    1,80(,13)
          L     15,=V(P7@SARR)
          BALR  14,15
-         LA    15,6(,2)
+         LA    15,10(,2)
          ST    15,80(,13)
          LA    15,10
          ST    15,84(,13)
@@ -49,9 +50,10 @@ P3       DS    0H
          L     15,=V(P7@SASG)
          BALR  14,15
          LA    9,256(,9)
-B6       EQU   P3
-L6       DS    0H
+B7       EQU   P3
+L7       DS    0H
          LA    9,Q3-0(10)
+         L     15,3040(,10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
          BCR   15,14
@@ -81,17 +83,17 @@ P4       DS    0H
          DC    AL1(25),AL3(24)
          L     2,3072(,10)
          L     3,3072(,10)
-         L     3,0(,3)
+         L     3,4(,3)
          L     4,3076(,10)
          AR    3,4
-         ST    3,0(,2)
+         ST    3,4(,2)
          L     2,3072(,10)
-         LA    2,4(,2)
+         LA    2,8(,2)
          LH    3,0(,2)
          A     3,=F'1'
          STH   3,0(,2)
-B8       EQU   P4
-L8       DS    0H
+B9       EQU   P4
+L9       DS    0H
          LA    9,Q4-0(10)
          LA    9,3072(,10)
          LM    10,14,3052(10)
@@ -121,17 +123,17 @@ P5       DS    0H
          BALR  14,15
          DC    AL1(25),AL3(29)
          L     2,3072(,10)
-         L     2,0(,2)
+         L     2,4(,2)
          LA    3,1000
          LR    1,2
          MR    0,3
          LR    2,1
          L     3,3072(,10)
-         LH    3,4(,3)
+         LH    3,8(,3)
          AR    2,3
          ST    2,3040(,10)
-B9       EQU   P5
-L9       DS    0H
+B10      EQU   P5
+L10      DS    0H
          LA    9,Q5-0(10)
          L     15,3040(,10)
          LA    9,3072(,10)
@@ -169,6 +171,9 @@ Q2       EQU   2968
 R2       EQU   *
          DROP  12,11
 ACCT#D   CSECT
-G7       DC    X'9596829684A8'
+         ENTRY @ACCT004
+@ACCT004 DS    0F
+         DC    F'21',F'-21'
+G8       DC    X'9596829684A8'
          END
 * pasc370: 0 errors

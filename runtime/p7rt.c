@@ -74,7 +74,8 @@ static int turbo;
    and returns, later I/O does nothing until IOResult has been asked, and
    under $I+ the compiled code calls p7_iochk after each operation.  ISO
    7185's end it at once.  ioerr says which; it returns 1 */
-static int inoutres;
+short p7_inoutres __asm__("P7IORES");   /* Turbo's InOutRes */
+#define inoutres p7_inoutres
 void p7_err(int code, int line);
 
 static int ioerr(int iso, int tp, int line)
@@ -97,10 +98,13 @@ unsigned char p7_filemode __asm__("P7FMODE") = 2;
 void *p7_exitproc __asm__("P7EXPROC") = 0;
 short p7_exitcode __asm__("P7EXCODE") = 0;
 void *p7_erroraddr __asm__("P7ERADDR") = 0;
+int p7_randseed __asm__("P7RSEED") = 0;  /* RandSeed: units share it */
+void *p7_heaperror __asm__("P7HEAPER") = 0;  /* HeapError */
 
 /* a parameterless Pascal routine called from C: p7stub.asm's P7CALLP
    gives it CSAVE and the Pascal stack the last call into C left */
 extern void p7callp(void *proc, int *csave) __asm__("P7CALLP");
+extern int p7callf(void *proc, int *csave, int arg) __asm__("P7CALLF");
 static int *p7_csave;
 static int dying;               /* ending with a run-time error */
 
@@ -1237,7 +1241,45 @@ void p7_pint(int code, char *inst, unsigned *regs)
     exit(12);
 }
 
+static void *heap_try(int n);
+
 static void *heap_get(int n)
+{
+    void *p = heap_try(n);
+    if (!p)
+        p7_err(9, 0);
+    return p;
+}
+
+/* HeapError, a Pascal function(size): 0 the error, 1 nil, 2 try again.
+   Called from within a call into C that returns to Pascal afterwards,
+   so the CSAVE words that call left (its registers, the parameter
+   list) are kept and put back; the stack limit at 148 stays the
+   run-time's own.  An integer result is its 16 bits */
+static int heaperr(int n)
+{
+    int keep[36], r;
+    memcpy(keep, p7_csave + 1, sizeof keep);
+    r = p7callf(p7_heaperror, p7_csave, n);
+    memcpy(p7_csave + 1, keep, sizeof keep);
+    return (short)r;
+}
+
+/* the heap as New and GetMem want it: HeapError asked when it is full */
+static void *heap_user(int n)
+{
+    void *p;
+    while (!(p = heap_try(n))) {
+        int r = turbo && p7_heaperror ? heaperr(n) : 0;
+        if (r == 1)
+            return 0;
+        if (r != 2)
+            p7_err(9, 0);
+    }
+    return p;
+}
+
+static void *heap_try(int n)
 {
     unsigned need = ((unsigned)(n > 0 ? n : 1) + 7 & ~7u) + 8;
     unsigned k = need / 8;
@@ -1262,7 +1304,7 @@ static void *heap_get(int n)
        with: the message's line buffer may come from the heap even when
        the stack had met it (else the error would recur, in C) */
     if (heap_hp + need + GUARD > sp && !dying)
-        p7_err(9, 0);
+        return 0;
     b = (unsigned *)heap_hp;
     heap_hp += need;
     p7_csave[148 / 4] = (int)(heap_hp + GUARD);
@@ -1272,7 +1314,7 @@ static void *heap_get(int n)
 
 void *p7_new(int n)
 {
-    return heap_get(n);
+    return heap_user(n);
 }
 
 /* the run-time's own buffers (a text line, a temporary file) live on
@@ -1315,7 +1357,7 @@ void p7_disp(void *p, int line)
    every block given since is gone, and so are the free blocks above it */
 void p7_getm(void **p, int n)
 {
-    *p = heap_get(n);
+    *p = heap_user(n);
 }
 
 void p7_freem(void **p, int n)

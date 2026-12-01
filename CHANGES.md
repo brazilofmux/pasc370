@@ -61,7 +61,13 @@ pinned so that the SHA256s in the notes reproduce.
   its drive letter is dropped; NUL reads nothing and discards what is
   written.  Endless recursion was already run-time error 202 here (the
   stack meets the heap); its message no longer needs the heap.
-- The front end at p7 6d41b187.
+- SWAG's second round: constructors return whether they built, and
+  `Fail` undoes `new(p, Init)`; HeapError (called from the run-time's
+  allocator, its answer 0, 1 or 2 as TP's); InOutRes; RandSeed the
+  run-time's, so a unit may use Random alone; char arrays of any bounds
+  as strings.  A variable cast to a narrower ordinal, `word(l)`, is its
+  low-order bytes, as TP programs mean it, on a big-endian machine too.
+- The front end at p7 e6a82db9.
 
 ## 2026-11-30
 

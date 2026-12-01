@@ -1004,7 +1004,10 @@ begin
       if k = 1 then write(cod, 'P7FMODE')
       else if k = 2 then write(cod, 'P7EXPROC')
       else if k = 3 then write(cod, 'P7EXCODE')
-      else write(cod, 'P7ERADDR');
+      else if k = 4 then write(cod, 'P7ERADDR')
+      else if k = 5 then write(cod, 'P7IORES')
+      else if k = 6 then write(cod, 'P7HEAPER')
+      else write(cod, 'P7RSEED');
       writeln(cod, ')');
       pc := pc + 8;
       d := (adr - rbase) mod 16;
@@ -1015,9 +1018,7 @@ begin
          wop('L       ');
          write(cod, s:1, ',=A(P7@');
          if k < stdsize then write(cod, 'INPUT+', k:1)
-         else if k < 2 * stdsize then
-            write(cod, 'OUTPT+', k - stdsize:1)
-         else write(cod, 'RSEED+', k - 2 * stdsize:1);
+         else write(cod, 'OUTPT+', k - stdsize:1);
          writeln(cod, ')');
          pc := pc + 8
       end else begin
@@ -1768,8 +1769,7 @@ begin
       writeln(obj);
       for k := 1 to 8 do write(obj, ncode[k]);
       writeln(obj, ' CSECT');
-      writeln(obj, '         EXTRN P7@INPUT,P7@OUTPT');
-      if rsize > 0 then writeln(obj, '         EXTRN P7@RSEED')
+      writeln(obj, '         EXTRN P7@INPUT,P7@OUTPT')
    end else begin
       writeln(obj, '* pasc370: ISO 7185 Pascal for S/370');
       writeln(obj, 'PASCODE  CSECT');
@@ -1779,10 +1779,6 @@ begin
       writeln(obj, '         ENTRY P7@INPUT,P7@OUTPT');
       writeln(obj, 'P7@INPUT DS    ', stdsize:1, 'X');
       writeln(obj, 'P7@OUTPT DS    ', stdsize:1, 'X');
-      if rsize > 0 then begin
-         writeln(obj, '         ENTRY P7@RSEED');
-         writeln(obj, 'P7@RSEED DS    ', rsize:1, 'X')
-      end;
       writeln(obj, 'PASLINE  CSECT');
       writeln(obj, 'PASLTAB  DS    0F');
       writeln(obj, 'PASCODE  CSECT');
@@ -2280,8 +2276,13 @@ procedure gprocexit(isfunc, real: boolean);
 begin
    if real then rs('LM      ', 0, 1, bias + offres, 10)
    else if isfunc then
-      { a narrow function result (Turbo) was stored as wide as it is }
-      wload(15, syms[cursym].typ, false, 10, bias + offres);
+      if syms[cursym].cls <> cfunc then
+         { a Turbo constructor's boolean (gsetresult): a word }
+         rx('L       ', 15, bias + offres, 0, 10)
+      else
+         { a narrow function result (Turbo) was stored as wide as it
+           is }
+         wload(15, syms[cursym].typ, false, 10, bias + offres);
    rx('LA      ', 9, bias, 0, 10);
    rs('LM      ', 10, 14, bias - 20, 10);
    rr('BCR     ', 15, 14);
@@ -2491,7 +2492,6 @@ begin
    nglob := 'PASGLOB ';
    stdn := 0;
    stdsize := 0;
-   rsize := 0;
    nrt := 0;
    ncall := 0
 end;
@@ -2507,14 +2507,11 @@ begin
    globsize := globsize + stdsize
 end;
 
-{ Turbo's RandSeed, size bytes: its item address.  Like input and
-  output, a program's own, after them in PASGLOB (P7@RSEED), which its
-  units reach by name }
+{ Turbo's RandSeed, size bytes: its item address.  The run-time's
+  (P7RSEED), so that a unit may use it without the program }
 function gstdvar(size: integer): integer;
 begin
-   rsize := (size + 7) div 8 * 8;
-   gstdvar := sbase + 2 * stdsize;
-   globsize := globsize + rsize
+   gstdvar := rbase + 16 * 7
 end;
 
 { a segment: its CSECTs are its name, cut to six, and #C, #D, #G }
@@ -2604,6 +2601,27 @@ begin
       gaddr(x);
       x.mode := mind;
       x.adr := 0
+   end
+end;
+
+{ Turbo's variable cast T(x), x still its own type: an ordinal seen
+  as a narrower ordinal is its low-order bytes, as TP's programs mean
+  it (word(l) the low word); big-endian, those are the last.  Else the
+  same storage }
+procedure gvarcast(var x: item; t: integer);
+var
+   d: integer;
+begin
+   if isordinal(x.typ) and isordinal(t) then begin
+      d := typs[x.typ].size - typs[t].size;
+      { a value parameter's word of this frame: addrof finds its
+        low-order end by the type it is seen as }
+      if (x.mode = mlocal) and (x.adr >= 0) and (x.lev = level) then
+         d := 0;
+      if d > 0 then begin
+         gselectable(x);
+         x.adr := x.adr + d
+      end
    end
 end;
 
@@ -4654,6 +4672,29 @@ begin
    parg(0, 15);
    pargimm(1, symline);
    gcallrt('p7_disp ')
+end;
+
+{ a Turbo constructor's result, v (1: built, 0: Fail), a word in the
+  result slot it returns from (gprocexit) }
+procedure gsetresult(v: integer);
+begin
+   rx('LA      ', 15, v, 0, 0);
+   rx('ST      ', 15, bias + offres, 0, 10)
+end;
+
+{ after new(p, Init): the constructor's boolean b; if it failed, the
+  object in temporary ts is disposed of and the temporary made nil;
+  lab is where a caller's own nil store goes past (glabel it) }
+procedure gnewfail(var b, ts: item; var lab: integer);
+begin
+   lab := gnewlabel;
+   gload(b);
+   rr('LTR     ', b.r, b.r);
+   freereg(b.r);
+   bc(7, lab);
+   gdisptemp(ts);
+   rr('SR      ', 15, 15);
+   rx('ST      ', 15, depth - ts.adr, 0, 9)
 end;
 
 { Turbo's case lo..hi: to lab if register r holds a value in it }

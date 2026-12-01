@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -60,33 +58,10 @@ PASMAIN  DS    0H
          L     15,=V(P7@MODE)
          BALR  14,15
          LD    0,=X'4055555555555555'
-         STD   0,440(,13)
+         STD   0,432(,13)
          LD    0,=X'40AAAAAAAAAAAAAB'
-         STD   0,448(,13)
-         LD    0,440(,13)
-         LA    2,23
-         L     3,=F'-2147483647'
-         STD   0,80(,13)
-         ST    2,88(,13)
-         ST    3,92(,13)
-         LA    15,344(,13)
-         ST    15,96(,13)
-         STD   0,3032(,10)
-         LA    1,80(,13)
-         L     15,=V(P7@WRR)
-         BALR  14,15
-         LD    0,3032(,10)
-         LA    15,344(,13)
-         ST    15,80(,13)
-         LA    1,80(,13)
-         L     15,=V(P7@WLN)
-         BALR  14,15
-         LA    15,10
-         ST    15,80(,13)
-         LA    1,80(,13)
-         L     15,=V(P7@IOCHK)
-         BALR  14,15
-         LD    0,448(,13)
+         STD   0,440(,13)
+         LD    0,432(,13)
          LA    2,23
          L     3,=F'-2147483647'
          STD   0,80(,13)
@@ -110,6 +85,29 @@ PASMAIN  DS    0H
          L     15,=V(P7@IOCHK)
          BALR  14,15
          LD    0,440(,13)
+         LA    2,23
+         L     3,=F'-2147483647'
+         STD   0,80(,13)
+         ST    2,88(,13)
+         ST    3,92(,13)
+         LA    15,344(,13)
+         ST    15,96(,13)
+         STD   0,3032(,10)
+         LA    1,80(,13)
+         L     15,=V(P7@WRR)
+         BALR  14,15
+         LD    0,3032(,10)
+         LA    15,344(,13)
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@WLN)
+         BALR  14,15
+         LA    15,10
+         ST    15,80(,13)
+         LA    1,80(,13)
+         L     15,=V(P7@IOCHK)
+         BALR  14,15
+         LD    0,432(,13)
          LCDR  0,0
          LA    2,23
          L     3,=F'-2147483647'
@@ -133,7 +131,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LD    0,440(,13)
+         LD    0,432(,13)
          LA    2,10
          L     3,=F'-2147483647'
          STD   0,80(,13)
@@ -156,7 +154,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LD    0,440(,13)
+         LD    0,432(,13)
          LA    2,8
          L     3,=F'-2147483647'
          STD   0,80(,13)
@@ -179,7 +177,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LD    0,440(,13)
+         LD    0,432(,13)
          LA    2,40
          L     3,=F'-2147483647'
          STD   0,80(,13)
@@ -202,7 +200,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LD    0,440(,13)
+         LD    0,432(,13)
          SLR   2,2
          LA    3,3
          STD   0,80(,13)
@@ -224,7 +222,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-         LD    0,440(,13)
+         LD    0,432(,13)
          SLR   2,2
          LA    3,15
          STD   0,80(,13)
@@ -246,7 +244,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-         LD    0,440(,13)
+         LD    0,432(,13)
          SLR   2,2
          LA    3,20
          STD   0,80(,13)

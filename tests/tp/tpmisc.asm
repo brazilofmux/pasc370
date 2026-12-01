@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -134,7 +132,7 @@ P14      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
-         LH    2,448(,13)
+         LH    2,440(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -372,9 +370,9 @@ L24      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(30)
 L25      DS    0H
-         STH   15,440(,13)
+         STH   15,432(,13)
 L23      DS    0H
-         LH    2,440(,13)
+         LH    2,432(,13)
          C     2,=F'1'
          BC    8,L28
          BC    15,L29
@@ -432,7 +430,7 @@ L32      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
-         LH    3,440(,13)
+         LH    3,432(,13)
          SLR   4,4
          ST    3,80(,13)
          ST    4,84(,13)
@@ -457,11 +455,11 @@ L32      DS    0H
          BALR  14,15
 L27      DS    0H
 L26      DS    0H
-         LH    15,440(,13)
+         LH    15,432(,13)
          C     15,0(,9)
          BC    8,L22
          A     15,=F'1'
-         STH   15,440(,13)
+         STH   15,432(,13)
          BC    15,L23
 L22      DS    0H
          LA    9,4(,9)
@@ -526,7 +524,7 @@ L37      DS    0H
          BALR  14,15
 L35      DS    0H
          LA    2,5
-         STH   2,448(,13)
+         STH   2,440(,13)
          LR    0,10
          L     15,=A(P14)
          BALR  14,15
@@ -675,7 +673,8 @@ K40      EQU   *
          L     15,=V(P7@IOCHK)
          BALR  14,15
          LA    2,42
-         ST    2,432(,13)
+         L     1,=V(P7RSEED)
+         ST    2,0(,1)
          LA    2,1
          LA    3,5
          S     9,=F'4'
@@ -700,11 +699,11 @@ L43      DS    0H
          BALR  14,15
          DC    AL1(5),AL3(43)
 L44      DS    0H
-         STH   15,440(,13)
+         STH   15,432(,13)
 L42      DS    0H
          LA    2,100
          ST    2,84(,13)
-         LA    15,432(,13)
+         L     15,=V(P7RSEED)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@RAND)
@@ -733,15 +732,15 @@ L42      DS    0H
          L     15,=V(P7@IOCHK)
          BALR  14,15
 L45      DS    0H
-         LH    15,440(,13)
+         LH    15,432(,13)
          C     15,0(,9)
          BC    8,L41
          A     15,=F'1'
-         STH   15,440(,13)
+         STH   15,432(,13)
          BC    15,L42
 L41      DS    0H
          LA    9,4(,9)
-         LA    15,432(,13)
+         L     15,=V(P7RSEED)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@RANDR)
@@ -769,7 +768,8 @@ L41      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
-         L     2,432(,13)
+         L     1,=V(P7RSEED)
+         L     2,0(,1)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
@@ -834,7 +834,7 @@ L41      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         LH    2,440(,13)
+         LH    2,432(,13)
          LA    3,100
          CR    2,3
          LA    2,1

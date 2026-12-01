@@ -1,7 +1,6 @@
 * pasc370: ISO 7185 Pascal for S/370, segment DOS#C
 DOS#C    CSECT
          EXTRN P7@INPUT,P7@OUTPT
-         EXTRN P7@RSEED
 * getdate
 P3       DS    0H
          ENTRY @DOS002

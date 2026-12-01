@@ -6,8 +6,6 @@ CSAVE    DS    32D
          ENTRY P7@INPUT,P7@OUTPT
 P7@INPUT DS    88X
 P7@OUTPT DS    88X
-         ENTRY P7@RSEED
-P7@RSEED DS    8X
 PASLINE  CSECT
 PASLTAB  DS    0F
 PASCODE  CSECT
@@ -60,8 +58,8 @@ PASMAIN  DS    0H
          L     15,=V(P7@MODE)
          BALR  14,15
          LA    2,42
-         STH   2,440(,13)
-         LH    2,440(,13)
+         STH   2,432(,13)
+         LH    2,432(,13)
          SLR   3,3
          ST    2,80(,13)
          ST    3,84(,13)
