@@ -86,6 +86,11 @@ for src in "$T"/*/*.pas; do
     arg="$psrc"; [ -f "$d/$n.inp" ] && arg="$psrc:$d/$n.inp"
     run+=("$arg")
 done
+# the data sets the Turbo tests write go before the run, so no run
+# depends on the last, and after it (bench/mvs-clean.py)
+if [ ${#run[@]} -gt 0 ]; then
+    python3 -I "$P/bench/mvs-clean.py" > "$OUT/clean-before.log" 2>&1
+fi
 # 10 steps a program; a job takes 255
 i=0
 if [ "$CLG" = 1 ]; then
@@ -97,6 +102,10 @@ while [ $i -lt ${#run[@]} ]; do
     mv "$OUT/job.out" "$OUT/batch$i.job" 2>/dev/null
     i=$((i + 20))
 done
+if [ ${#run[@]} -gt 0 ]; then
+    python3 -I "$P/bench/mvs-clean.py" > "$OUT/clean-after.log" 2>&1
+    cat "$OUT/clean-after.log"
+fi
 for arg in ${run[@]+"${run[@]}"}; do
     src="${arg%%:*}"; n="$(basename "${src%.pas}")"; d="$(dirname "$src")"
     tp=0

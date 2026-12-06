@@ -212,8 +212,13 @@ PRT = os.path.expanduser(os.environ.get('TK5_PRT', '~/tk5/prt/prt00f.txt'))
 def run_deck(deck, out):
     """Submit through the runner; then, since JES2 may still be printing
     the steps' output when the runner returns, wait for the printer file
-    to be still and take everything from the job's first line through
-    its last END JOB trailer (fort370's bench/ship.py does the same)."""
+    to hold the job's END JOB trailer and be still, and take the job from
+    its JES2 log to that trailer, form feeds and all (fort370's
+    bench/ship.py does the same).  The job is found by its own $HASP373
+    line, which carries its time and number: the JES2 log's heading is
+    every job's.  A long job's printing can outlast any fixed wait, so
+    the wait is PRT_WAIT seconds (an hour); if it runs out, the runner's
+    text stands, its form feeds made line ends, and this says so."""
     r = sh([RUNNER, deck, out])
     if r.returncode != 0:
         sys.exit(f'{RUNNER} failed: {r.stderr[-400:]}')
@@ -221,9 +226,10 @@ def run_deck(deck, out):
     m = re.search(rb'JOB (\d+)', text)
     if not m or not os.path.exists(PRT): return
     job = m.group(1)
-    head = text[:200].split(b'\n')[0]
+    st = re.search(rb'[^\n]*JOB +' + job + rb' +\$HASP373[^\n]*', text)
+    anchor = st.group(0).strip() if st else text[:200].split(b'\n')[0]
     trailer = re.compile(rb'\*\*\*\*Z\s+END\s+JOB\s+' + job + rb'\s')
-    deadline = time.time() + 300
+    deadline = time.time() + int(os.environ.get('PRT_WAIT', '3600'))
     last = -1
     still = 0
     while time.time() < deadline:
@@ -232,8 +238,10 @@ def run_deck(deck, out):
         else: still = 0; last = size
         if still >= 3:
             prt = open(PRT, 'rb').read()
-            start = prt.rfind(head)
-            if start >= 0:
+            at = prt.rfind(anchor)
+            if at >= 0:
+                start = prt.rfind(b'J E S 2   J O B   L O G', 0, at)
+                start = prt.rfind(b'\n', 0, start) + 1 if start >= 0 else at
                 tail = prt[start:]
                 ends = [mm.end() for mm in trailer.finditer(tail)]
                 if ends:
@@ -242,6 +250,8 @@ def run_deck(deck, out):
                     open(out, 'wb').write(tail[:nl + 1 if nl >= 0 else len(tail)])
                     return
         time.sleep(2)
+    print(f'run370: job {job.decode()} not whole on {PRT} in time; '
+          f"the runner's text stands", file=sys.stderr)
 
 def hex_cards(data):
     h = data.hex().upper()

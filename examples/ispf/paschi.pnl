@@ -1,0 +1,14 @@
+)ATTR
+ @ TYPE(OUTPUT) INTENS(HIGH) CAPS(OFF)
+)BODY
+%-------------------------  PASCAL AND ISPF  ---------------------------
+%COMMAND ===>_ZCMD                                                    +
++
++  A dialog written in Pascal, compiled on MVS by PASC370.
++
++  Your name ===>_PNAME               +
++
++  @PMSG                                        +
++
++  Press%ENTER+to be greeted,%END+to leave.
+)END

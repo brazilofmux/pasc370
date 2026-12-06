@@ -70,7 +70,9 @@ and Stanford Pascal gave an MVS shop of 1979-82.
   standard OS linkage, every argument by address, the result in R0 or
   FPR0, as FORTRAN IV and fort370 return it (`tests/s370/fortcall`).
   A COBOL subprogram is called the same way (`tests/s370/cobcall`,
-  compiled by cobc370).
+  compiled by cobc370); with a few lines of assembler, so is ISPF:
+  `examples/ispf` is a dialog in Pascal, its panel's fields Pascal
+  variables.
 - `reset(f, 'NAME')` and `rewrite(f, 'NAME')` bind any file, a local
   one too, to the DD a string names (upper case, to eight characters).
 - A run-time error or program interrupt gives a traceback: the routine,

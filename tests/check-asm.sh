@@ -2,7 +2,8 @@
 # check-asm.sh [--update] -- every test program compiles to exactly the
 # assembler committed beside it: tests/*/NAME.pas (those that compile;
 # NAME.err and NAME.err370 are refusals, held by tests/host/errs.sh),
-# tests/*/NAME.seg (a segment, NAME.seg.asm) and bench/progs/NAME.pas,
+# tests/*/NAME.seg (a segment, NAME.seg.asm), bench/progs/NAME.pas and
+# examples/*/NAME.pas,
 # each with its NAME.asm.  And the compiler's own source compiles to the
 # assembler whose SHA256 tests/pasc370.sha256 holds (75,000 lines, too
 # many to commit): the cross compiler must give the same bytes on every
@@ -53,7 +54,7 @@ one1() {  # what is compiled, committed assembler, the source named
         echo "$3: differs from $2"; diff "$2" "$tmp" | head -10; bad=$((bad+1))
     fi
 }
-for f in tests/*/*.pas bench/progs/*.pas; do
+for f in tests/*/*.pas bench/progs/*.pas examples/*/*.pas; do
     b=${f%.pas}
     [ -f "$b.err" ] || [ -f "$b.err370" ] && continue
     # a test S/370 does not run (Crt's ANSI screens)
