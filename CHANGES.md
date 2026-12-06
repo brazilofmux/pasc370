@@ -5,6 +5,26 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
+## Unreleased
+
+- The front end at p7 120775e4: a type named in a parameter list no
+  longer moves the parameters after it onto other frame slots; a
+  value parameter may control a Turbo `for` (TP 5.5 takes it; ISO and
+  a var parameter still may not); `e` after `..` or `.)` is not an
+  exponent; a quote in text `$IFDEF` skips is not a string; `$IFOPT`
+  reads its letter; a `$DEFINE` name is compared to 63 characters, as
+  TP's.  Objects: a stream that cannot be created reports through
+  Error, so StreamError runs.
+- A Turbo case range whose span does not fit in an integer (or whose
+  low bound is -2147483648) is tested with two comparisons; the
+  compiler overflowed working it out.
+- The run-time, as TP 5.5: Val of a number past range gives its code
+  (decimal stops at 2147483647 whatever the sign, hex takes all 32
+  bits), and of a real past hexadecimal floating point's range, one
+  past the end; reading such a real is IOResult 106; Round and Trunc
+  reach -2147483648; BlockRead and BlockWrite after an error report
+  none done.
+
 ## 2026-12-01
 
 Turbo Pascal, on MVS's terms.  `{$MODE TURBO}` on a program's first

@@ -4844,13 +4844,33 @@ begin
    rx('ST      ', 15, depth - ts.adr, 0, 9)
 end;
 
-{ Turbo's case lo..hi: to lab if register r holds a value in it }
+{ Turbo's case lo..hi: to lab if register r holds a value in it.
+  hi - lo + 1, and -lo, overflow in this compiler when the span does
+  not fit or lo is -maxint-1: two signed comparisons then.  (lo <
+  -maxint, not lo = -maxint - 1: p7 cannot fold -maxint - 1) }
 procedure gcaserange(r, lo, hi, lab: integer);
+var
+   k: integer;
+   wide: boolean;
 begin
-   rr('LR      ', 1, r);
-   addimm(1, -lo);
-   rf('CL      ', 1, hi - lo + 1);
-   bc(4, lab)
+   wide := lo < -maxint;
+   if not wide then
+      if lo <= 0 then
+         if hi >= maxint + lo then wide := true;
+   if wide then begin
+      k := gnewlabel;
+      rf('C       ', r, lo);
+      bc(4, k);
+      rf('C       ', r, hi);
+      bc(2, k);
+      gjump(lab);
+      glabel(k)
+   end else begin
+      rr('LR      ', 1, r);
+      addimm(1, -lo);
+      rf('CL      ', 1, hi - lo + 1);
+      bc(4, lab)
+   end
 end;
 
 { a System variable the run-time keeps (k: 1 FileMode, 2 ExitProc,

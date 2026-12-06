@@ -13,31 +13,37 @@ run-time are new here.
 
 ## Where it stands
 
-2026-11-30.
+**Alpha.**  It is ready to try and is still changing: until development
+finds an end point and use starts finding the bugs, the code is alpha.
+Programs that break it are welcome as issues.
 
-- **It compiles itself on MVS.** `PASC370`, the compiler built by its
-  host build, compiles its own 6,900 lines on MVS 3.8j (TK5), read from
-  cards, and writes the host's 67,590 lines of assembler byte for byte
-  (`bench/selfhost.sh`), in 4.8 CPU seconds.
+As of 2026-12-06 (TK5 Update 6):
+
+- **It compiles itself on MVS.**  `PASC370`, built by its host build,
+  compiles its own 13,300 lines on MVS 3.8j, read from cards, and
+  writes the host's 136,778 lines of assembler byte for byte
+  (`bench/selfhost.sh`).  Built on MVS by PASCLG (PASC370, IFOX00,
+  IEWL), it does the same (`bench/selfhost-mvs.sh`).
+- **ISO 7185, held to the PAT** (Pascal-P5's acceptance test): P5's
+  own output line for line, but for 45 lines that EBCDIC order or
+  hexadecimal floating point legitimately change (`tests/run-pat.sh`,
+  `tests/pat370.txt`).  **Pascal-P5 itself** (10,000 lines), built by
+  pasc370, runs the PAT on MVS (`tests/run-p5.sh`).
+- **Turbo Pascal 5.5 and Borland Pascal 7**, under `{$MODE TURBO}`:
+  units, objects, strings, PChar, the Dos, Strings, Printer and
+  Objects units, held to TP's own output; through p7, to SWAG's
+  programs, 207 of which print exactly what TP prints.
+- **208 test programs** pass on MVS (`tests/run-tests.sh`), and 204 of
+  them again when compiled, assembled and linked on the guest through
+  PASCLG (`CLG=1 tests/run-tests.sh`); the other four need FORTRAN or
+  COBOL compiled on the host, or scratch DDs.
 - **Against Stanford Pascal** on the same system it is faster on a
   sieve, a record sort and a real loop, and level on recursion
   (`bench/results-2026-11-30.txt`).
-- **The PAT** (Pascal-P5's acceptance test) prints P5's own output line
-  for line, but for 45 lines that EBCDIC order or hexadecimal floating
-  point legitimately change (`tests/run-pat.sh`, `tests/pat370.txt`).
-- **Pascal-P5 itself**, its compiler and interpreter (10,000 lines)
-  built by pasc370, runs on MVS: its pcom compiles the PAT and its pint
-  runs it, to P5's own output but for those lines and four where P5
-  takes its host to be little-endian (`tests/run-p5.sh`).
-- **95 tests** (p7's and pasc370's own) pass on MVS (`tests/run-tests.sh`), and pass again
-  when every one is compiled, assembled and linked on the guest
-  through PASCLG (`CLG=1 tests/run-tests.sh`).
-- **It installs on MVS** with no host left in the loop: `make mvs` builds
-  `PASC370.xmit` (the compiler) and `PASCRT.xmit` (the run-time as an
-  autocall library), and `jcl/PASCLG.jcl` compiles, assembles (IFOX00),
-  links (IEWL) and runs a program on the guest (`docs/INSTALL-MVS.txt`).
-  The compiler IFOX00 and IEWL build there compiles itself to the host's
-  assembler byte for byte (`bench/selfhost-mvs.sh`).
+- **It installs on MVS** from XMIT files or one tape (`make mvs`;
+  `docs/INSTALL-MVS.txt`): the compiler, the run-time as an autocall
+  library, the units' source and objects, and the procedures PASCLG
+  and PASCC.
 
 Characters are EBCDIC, as Hercules' default code page has them; `real`
 is hexadecimal floating point, long, with exact decimal conversion both

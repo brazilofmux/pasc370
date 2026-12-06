@@ -1117,7 +1117,19 @@ int p7_vali(const tstr *s, int *code)
             dgt = c - 'A' + 10;
         else
             break;
-        v = v * (hex ? 16u : 10u) + (unsigned)dgt;
+        {
+            /* TP 5.5: decimal to 2147483647 whatever the sign (it
+               refuses -2147483648, code 11); hex takes all 32 bits,
+               $FFFFFFFF being -1 */
+            unsigned long long nv =
+                (unsigned long long)v * (hex ? 16u : 10u) + (unsigned)dgt;
+            unsigned lim = hex ? 4294967295u : 2147483647u;
+            if (nv > lim) {
+                *code = i;
+                return 0;
+            }
+            v = (unsigned)nv;
+        }
         any = 1;
     }
     if (i <= n || !any) {
@@ -1174,9 +1186,11 @@ double p7_valr(const tstr *s, int *code)
         *code = i;
         return 0;
     }
+    if (p7d_hfp_from_digits(dig, nd, e10, neg, &hi, &lo)) {
+        *code = i;      /* TP 5.5: past range, one past the end */
+        return 0;
+    }
     *code = 0;
-    if (p7d_hfp_from_digits(dig, nd, e10, neg, &hi, &lo))
-        p7_err(26, 0);
     return p7d_hfp_make(hi, lo);
 }
 
@@ -1636,7 +1650,8 @@ void p7_wrr(double x, int w, int d, p7file *f)
 int p7_round(double x)
 {
     double r = x < 0 ? -floor(-x + 0.5) : floor(x + 0.5);
-    if (r > 2147483647.0 || r < -2147483647.0)
+    /* -2147483648 is a representable int */
+    if (!(r >= -2147483648.0 && r <= 2147483647.0))
         p7_err(12, 0);
     return (int)r;
 }
@@ -1671,7 +1686,8 @@ double p7_atan(double x)
 
 int p7_trunc(double x)
 {
-    if (!(x < 2147483648.0 && x > -2147483648.0))
+    /* trunc(-2147483648.9) is -2147483648 */
+    if (!(x < 2147483648.0 && x > -2147483649.0))
         p7_err(20, 0);
     return (int)x;
 }
@@ -2567,8 +2583,11 @@ void p7_twr(p7file *f, const void *v)
 void p7_blkrd(p7file *f, void *v, int n, int *got)
 {
     size_t k;
-    if (rafile(f))
+    if (rafile(f)) {
+        if (got)
+            *got = 0;
         return;
+    }
     fseek(f->fp, 0, SEEK_CUR);
     k = fread(v, (size_t)f->size, (size_t)n, f->fp);
     if (got)
@@ -2580,8 +2599,11 @@ void p7_blkrd(p7file *f, void *v, int n, int *got)
 void p7_blkwr(p7file *f, const void *v, int n, int *got)
 {
     size_t k;
-    if (rafile(f))
+    if (rafile(f)) {
+        if (got)
+            *got = 0;
         return;
+    }
     fseek(f->fp, 0, SEEK_CUR);
     k = fwrite(v, (size_t)f->size, (size_t)n, f->fp);
     if (got)
@@ -2920,8 +2942,11 @@ double p7_rdr(p7file *f)
     }
 #undef NEXT
 #undef BAD
-    if (p7d_hfp_from_digits(dig, nd, e10, neg, &hi, &lo))
-        p7_err(26, 0);
+    /* past range: IOResult 106 to Turbo, as TP 5.5 */
+    if (p7d_hfp_from_digits(dig, nd, e10, neg, &hi, &lo)) {
+        ioerr(26, 106, 0);
+        return 0;
+    }
     return p7d_hfp_make(hi, lo);
 }
 
