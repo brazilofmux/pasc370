@@ -45,7 +45,9 @@ jobs:
           u='https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg'
           curl -fsSL -o fpc.dmg "$u"
           hdiutil attach -nobrowse -mountpoint /tmp/fpcdmg fpc.dmg
-          pkg="$(find /tmp/fpcdmg -maxdepth 2 -name '*.pkg' | head -1)"
+          # fpc-3.2.2-intelarm64-macosx.mpkg, a meta-package
+          pkg="$(find /tmp/fpcdmg -maxdepth 1 -name '*pkg' | head -1)"
+          test -n "$pkg"
           echo "installing $pkg"
           sudo installer -pkg "$pkg" -target /
           hdiutil detach /tmp/fpcdmg
