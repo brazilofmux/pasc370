@@ -121,6 +121,9 @@ for arg in ${run[@]+"${run[@]}"}; do
         "cond 0012") code=2 ;;
         "PASC 0 ASM 0 LKED 0 GO 0") code=0 ;;
         "PASC 0 ASM 0 LKED 0 GO 12") code=2 ;;
+        # any other: halt(n)'s, under (*$E+*)
+        "cond "[0-9]*) code=$((10#${rc#cond })) ;;
+        "PASC 0 ASM 0 LKED 0 GO "[0-9]*) code=$((10#${rc##* })) ;;
         *) code="($rc)" ;;
     esac
     # a Turbo program ends with its own code: TP's run-time error

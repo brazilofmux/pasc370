@@ -136,9 +136,10 @@ p7: line 4: types do not match
 ```
 
 PASC370 stops at the first error: the listing ends there, and nothing
-after it is checked.  The assembler it wrote ends with an MNOTE of
-severity 12, so the ASM step ends with return code 12 and PASCLG's LKED
-and GO steps do not run.
+after it is checked.  A compile with an error ends with return code 8,
+and writes no assembler, so PASCLG's ASM, LKED and GO steps do not
+run.  A compile without one ends with 0.  The host compiler's exit
+status is the same, 8 or 0, so a Makefile stops at a failed compile.
 
 A program that runs to its end gives the GO step return code 0.  A
 run-time error ends it with return code 12, and its message and

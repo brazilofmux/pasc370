@@ -156,8 +156,8 @@ Steps: PASC (PASC370; on SYSPRINT the source listed with its line
 numbers, each error after the line it concerns; (*$L-*) stops the
 listing, (*$L+*) starts it again), ASM
 (IFOX00), LKED (IEWL, SYSLIB PASCRT), GO.  A compile with errors lists
-them on PASC's SYSPRINT and ends ASM with RC 12 (an MNOTE the compiler
-writes), so LKED and GO do not run.
+them on PASC's SYSPRINT and ends PASC with RC 8, so ASM, LKED and GO
+do not run.
 
 
 4.  Segments, external and fortran

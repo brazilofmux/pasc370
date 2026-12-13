@@ -32,6 +32,12 @@ pinned so that the SHA256s in the notes reproduce.
   `output` and `rewrite`, opens the file named, as TP 5.5 does (2 for
   a missing one); they were passed over (p7 a63b8e7a,
   tests/tp/tpasgio).
+- A compile with an error ends with return code 8 (the host compiler
+  exits 8) and writes no assembler, so PASCLG's ASM, LKED and GO steps
+  do not run; the PASC step said 0 and an MNOTE stopped ASM.  And
+  under (*$E+*), `halt` and `halt(n)` end an ISO program with return
+  code n, as Pascal/VS's did (p7 d259c58e, tests/ext/haltn and
+  ownhalt).
 - A file that cannot be opened names its DD statement: "cannot open
   the file, DD DATA".
 - The reference manual is begun: docs/manual, checked by

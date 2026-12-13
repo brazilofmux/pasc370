@@ -9,8 +9,8 @@
 //*  The source is PASC.SRC: a PDS member (SRCLIB and MEM), or
 //*  //PASC.SRC DD * to override it.  Source lines are read to column
 //*  80, so a deck must not carry sequence numbers in 73-80.  A compile
-//*  with errors lists them on PASC's SYSPRINT and ends its assembly
-//*  with an MNOTE of severity 12, so LKED and GO do not run.
+//*  with errors lists them on PASC's SYSPRINT and ends with return
+//*  code 8, so ASM, LKED and GO do not run.
 //*
 //*  GO's files: input is SYSIN (//GO.SYSIN DD * for data), output is
 //*  SYSPRINT; any other program parameter F is the DD F, which the
