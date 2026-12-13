@@ -122,7 +122,9 @@ end.
 
 Annex F's are orders of evaluation, and PASC370's order is the
 obvious one throughout: left to right.  The operands of a dyadic
-operator are evaluated left before right (F.5), the actual parameters
+operator are evaluated left before right (F.5), and the right operand
+of `and` or `or` only if the left does not decide the result, as ISO
+6.7.2.1's note permits (section 6.4).  The actual parameters
 of a call first to last (F.6, F.8), the index expressions of a
 variable left to right (F.2), and the members of a set constructor in
 the order written (F.3, F.4).  An assignment evaluates the variable's
