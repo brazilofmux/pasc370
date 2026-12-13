@@ -15,7 +15,7 @@ compilers IBM shops ran in the early 1980s.  It is not a tutorial.
 
 **This manual is a draft,** and PASC370 is alpha: it is complete for
 what it sets out to do, and it is still changing as use finds its
-bugs.  The manual's chapters are being written one at a time.  Where
+bugs.  Where
 the manual and the compiler disagree, report it, and say which one
 you think is wrong.
 

@@ -4,7 +4,7 @@ ISO 7185 leaves a processor's limits to the processor (ISO 5.1).  The
 compiler's tables are of fixed size; a program that fills one is
 refused with a message saying which.  These are the sizes.
 
-## The compiler's tables
+## The compiler's tables {-}
 
 | What                                              | Limit    |
 |---------------------------------------------------|----------|
@@ -34,7 +34,7 @@ constant there is at most 78 characters; a longer one is joined from
 pieces with Turbo's `+`, or written in parts.  The host compiler reads
 lines of any length.
 
-## The program
+## The program {-}
 
 | What                                              | Limit                |
 |---------------------------------------------------|----------------------|
@@ -50,7 +50,7 @@ reaches, the compiler divides its code into segments of its own.  The
 calls past the 20000th, and calls in a separately compiled segment or
 unit, are told in a traceback without their line.
 
-## Storage
+## Storage {-}
 
 The program's stack and heap share one area: the largest free area of
 the GO step's region, less 512 KB that the run-time library keeps for

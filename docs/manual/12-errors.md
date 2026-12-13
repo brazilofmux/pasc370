@@ -77,10 +77,10 @@ R12 000A5574  R13 000A56D8  R14 00000003  R15 00000001
 pasc370:   in the main program
 ```
 
-with return code 12.  Most of the errors PASC370's own code checks
-for come before the interrupt would; one that gets this far is an
-real result too large, past 7.2e75 (an exponent overflow), or a
-program that has stored through a pointer it should not have.  `PASCODE+B0` is the
+with return code 12.  PASC370's own checks find most errors before
+the hardware would; what reaches an interrupt is a real result too
+large, past 7.2e75 (an exponent overflow), or a program that has
+stored through a pointer it should not have.  `PASCODE+B0` is the
 instruction's place in the program's code, which the assembler
 listing of PASCLG's ASM step finds.
 

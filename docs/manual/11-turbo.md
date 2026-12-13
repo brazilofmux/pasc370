@@ -69,11 +69,13 @@ to a narrower type is its low-order bytes, as on the PC.
 ## Characters
 
 Characters are EBCDIC (section 1.2, E.1).  `'A'` is `#193`, not
-`#65`; `#13` and `#10` are EBCDIC's CR and LF; a blank is `#64`.  A
+`#65`, and a blank is `#64`.  `#13` is EBCDIC's CR too, but its LF
+is `#37`; written to a text file, `#10` ends the line as `#13` and
+`#37` do, so that a PC program's CR LF still makes one record.  A
 program that writes `chr(65)` or tests `ch >= #32` means the PC's
 codes and gets something else; one that writes `'A'` and `ord('A')`
 gets what it means.  `upcase` and the string routines know EBCDIC's
-letters, which are not one run of codes (section 4.1).
+letters, which are not one run of codes (section 1.5).
 
 ## Strings
 
@@ -153,7 +155,7 @@ their names meeting, whatever their routines are called.
 ## Objects
 
 TP 5.5's objects: fields and methods, inheritance, `virtual` methods
-and their constructors, `private`, `new` and `dispose` with a
+and their constructors, BP 7's `private`, `new` and `dispose` with a
 constructor or destructor, and `TypeOf`:
 
 ```{.pascal .compile .run}

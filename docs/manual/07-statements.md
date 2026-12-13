@@ -10,7 +10,7 @@ assigned to a real variable; nothing else changes type.  A value
 assigned to a subrange is checked, and one outside it is caught.
 
 A procedure statement calls a procedure (chapter 8).  A `goto`
-statement is in section 7.6.  The empty statement does nothing, and
+statement is in section 7.5.  The empty statement does nothing, and
 is what lets a `;` stand before `end`.
 
 ## Compound and conditional statements
@@ -31,7 +31,7 @@ pasc370: run-time error at line 5: no case constant matches the selector
 
 The era's extensions add `otherwise`, after the last case, for the
 statements to run when no label matches (chapter 10).  Turbo mode
-has TP's `else` there instead, and ranges as labels, `1..5:`:
+has TP's `else` there instead, and ranges as labels, such as `1..5`:
 
 ```{.pascal .compile .run}
 {$MODE TURBO}
@@ -106,8 +106,8 @@ it is in, and `continue`, which goes on to its next turn; and TP's
 
 ## The with statement
 
-`with r do s` lets the fields of the record `r` be named without
-`r.`.  `r` is evaluated once, when the `with` begins: if it is `p^`,
+`with r do s` lets the fields of the record `r` be named alone, with
+no `r.` before them.  `r` is evaluated once, when the `with` begins: if it is `p^`,
 the record is the one `p` pointed to then.  `with` statements may be
 nested 32 deep.
 

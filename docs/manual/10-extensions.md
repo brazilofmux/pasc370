@@ -177,12 +177,12 @@ an INCLUDE card for it (section 2.6).
 
 A COBOL subprogram is called the same way, its `USING` items the
 arguments: a record of an `integer` and a `packed array [1..4] of
-char` is a group of `PIC S9(8) COMP` and `PIC X(4)`.  A COBOL
+char` is a group of `PIC S9(9) COMP` and `PIC X(4)`.  A COBOL
 subprogram leaves its `RETURN-CODE` in register 15, not 0; and an
 assembler routine is whatever its author makes it.  A routine whose
 result is in register 15 is reached through a few lines of assembler
 that copy it to register 0: `examples/ispf` in PASC370's source does
-this for ISPF's ISPLINK, and so is an ISPF dialog in Pascal.
+this for ISPF's ISPLINK, which makes an ISPF dialog in Pascal.
 
 ## The traceback
 
