@@ -28,6 +28,13 @@ pinned so that the SHA256s in the notes reproduce.
   on input, a field width below 1, a file not open) names the line of
   the call, where it said line 0: each call into the run-time has its
   return point and line in PASLINE beside the Pascal calls'.
+- Turbo: `assign(input, name); reset(input)`, and the same for
+  `output` and `rewrite`, opens the file named, as TP 5.5 does (2 for
+  a missing one); they were passed over (p7 a63b8e7a,
+  tests/tp/tpasgio).
+- The reference manual is begun: docs/manual, checked by
+  bench/manual.py (`make test`, `make manual-run`), built by `make
+  manual`.
 - bench/run370.py writes each program's SYSPRINT and SYSTERM empty
   before it runs: one the program never opened (an abend, or Turbo's
   halt) had no end of file, and printing it read what the track held

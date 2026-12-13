@@ -207,7 +207,9 @@ def run():
         a = p
         if inp is not None:
             ip = os.path.join(d, name + '.in')
-            open(ip, 'w', encoding='utf-8').write(inp)
+            # run370 makes a card of each line, and of what follows
+            # the last line end: none, so the input is the block's lines
+            open(ip, 'w', encoding='utf-8').write(inp[:-1] if inp.endswith('\n') else inp)
             a += ':' + ip
         args.append(a)
         todo.append((name, where, want))
