@@ -211,9 +211,9 @@ def run():
             a += ':' + ip
         args.append(a)
         todo.append((name, where, want))
-    if args:
+    for i in range(0, len(args), 18):      # 12 steps an example; a job takes 255
         subprocess.run([sys.executable, '-I', os.path.join(ROOT, 'bench', 'run370.py'),
-                        '--out', d] + args)
+                        '--out', d] + args[i:i + 18])
     for name, where, want in todo:
         f = os.path.join(d, name + '.out')
         got = None

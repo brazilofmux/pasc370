@@ -50,6 +50,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K3       EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
@@ -59,6 +60,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@MODE)
          BALR  14,15
+K4       EQU   *
          LA    2,1
          STH   2,944(,13)
          LH    2,944(,13)
@@ -71,29 +73,34 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K6       EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K7       EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K8       EQU   *
          LA    15,9
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-B3       EQU   P1
-L3       DS    0H
+K9       EQU   *
+B5       EQU   P1
+L5       DS    0H
          LA    9,Q1-0(10)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K10      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -103,6 +110,8 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
+         DC    A(K3),F'5',A(K4),F'5',A(K6),F'8',A(K7),F'8',A(K8),F'8'
+         DC    A(K9),F'8',A(K10),F'9'
          DC    A(0)
 PASDATA  CSECT
 PASRTAB  DC    F'1'

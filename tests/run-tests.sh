@@ -91,16 +91,16 @@ done
 if [ ${#run[@]} -gt 0 ]; then
     python3 -I "$P/bench/mvs-clean.py" > "$OUT/clean-before.log" 2>&1
 fi
-# 10 steps a program; a job takes 255
+# 12 steps a program (and one a scratch DD); a job takes 255
 i=0
 if [ "$CLG" = 1 ]; then
     python3 -I "$P/bench/clg-test.py" --out "$OUT" "${run[@]}" > "$OUT/clg.log" 2>&1
     i=${#run[@]}
 fi
 while [ $i -lt ${#run[@]} ]; do
-    python3 -I "$P/bench/run370.py" --out "$OUT" "${run[@]:$i:20}" > "$OUT/batch$i.log" 2>&1
+    python3 -I "$P/bench/run370.py" --out "$OUT" "${run[@]:$i:18}" > "$OUT/batch$i.log" 2>&1
     mv "$OUT/job.out" "$OUT/batch$i.job" 2>/dev/null
-    i=$((i + 20))
+    i=$((i + 18))
 done
 if [ ${#run[@]} -gt 0 ]; then
     python3 -I "$P/bench/mvs-clean.py" > "$OUT/clean-after.log" 2>&1

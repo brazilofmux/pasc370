@@ -48,12 +48,13 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K3       EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
          LA    9,Q1-0(10)
          LA    2,6
-         L     15,=A(G3)
+         L     15,=A(G4)
          ST    15,80(,13)
          LA    15,6
          ST    15,84(,13)
@@ -63,20 +64,23 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
+K5       EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K6       EQU   *
          LA    15,432(,13)
          ST    15,80(,13)
-         L     15,=A(G4)
+         L     15,=A(G7)
          ST    15,84(,13)
          LA    15,10
          ST    15,88(,13)
          LA    1,80(,13)
          L     15,=V(P7@FNAME)
          BALR  14,15
+K8       EQU   *
          LA    15,432(,13)
          ST    15,80(,13)
          LA    15,4
@@ -86,8 +90,9 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@RESET)
          BALR  14,15
+K9       EQU   *
          LA    2,11
-         L     15,=A(G5)
+         L     15,=A(G10)
          ST    15,80(,13)
          LA    15,11
          ST    15,84(,13)
@@ -97,14 +102,17 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
+K11      EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K12      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K13      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -114,11 +122,13 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
+         DC    A(K3),F'5',A(K5),F'7',A(K6),F'7',A(K8),F'8',A(K9),F'8'
+         DC    A(K11),F'9',A(K12),F'9',A(K13),F'10'
          DC    A(0)
 PASDATA  CSECT
-G3       DC    X'828586969985'
-G4       DC    X'97F7959695854BA3A7A3'
-G5       DC    X'9596A34099858183888584'
+G4       DC    X'828586969985'
+G7       DC    X'97F7959695854BA3A7A3'
+G10      DC    X'9596A34099858183888584'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

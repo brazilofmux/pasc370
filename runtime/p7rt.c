@@ -1342,6 +1342,10 @@ void p7_err(int code, int line)
     if (p7_out)
         lout(p7_out, 0);
     fflush(stdout);
+    /* an error the run-time found itself: the line of the call into
+       it, from the return point its STM left in CSAVE */
+    if (line == 0 && p7_csave)
+        line = ltfind((unsigned)p7_csave[12 / 4]);
     if (turbo && code > 0 && code < (int)(sizeof tpcode / sizeof tpcode[0])
         && tpcode[code]) {
         /* Turbo's message, on output, with the line for its address;

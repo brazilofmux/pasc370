@@ -50,6 +50,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K6       EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
@@ -59,6 +60,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@MODE)
          BALR  14,15
+K7       EQU   *
          LA    2,1
          LA    3,4
          S     9,=F'4'
@@ -66,32 +68,32 @@ PASMAIN  DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L7
+         BC    2,L9
          LR    1,15
          A     1,=F'32768'
          CL    1,=F'65535'
-         BC    13,L9
+         BC    13,L11
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(7)
-L9       DS    0H
+L11      DS    0H
          LR    1,14
          A     1,=F'32768'
          CL    1,=F'65535'
-         BC    13,L10
+         BC    13,L12
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(7)
-L10      DS    0H
+L12      DS    0H
          STH   15,952(,13)
-L8       DS    0H
+L10      DS    0H
          LH    2,952(,13)
          C     2,=F'1'
-         BC    8,L13
-         BC    15,L14
-L13      DS    0H
+         BC    8,L15
+         BC    15,L16
+L15      DS    0H
          LA    3,3
-         L     15,=A(G15)
+         L     15,=A(G17)
          ST    15,80(,13)
          LA    15,3
          ST    15,84(,13)
@@ -102,31 +104,35 @@ L13      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
+K18      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K19      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K20      EQU   *
          LA    15,8
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         BC    15,L12
-L14      DS    0H
-         C     2,=F'3'
-         BC    8,L16
-         BC    15,L17
+K21      EQU   *
+         BC    15,L14
 L16      DS    0H
+         C     2,=F'3'
+         BC    8,L22
+         BC    15,L23
+L22      DS    0H
          LA    3,5
-         L     15,=A(G18)
+         L     15,=A(G24)
          ST    15,80(,13)
          LA    15,5
          ST    15,84(,13)
@@ -137,34 +143,38 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
+K25      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K26      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K27      EQU   *
          LA    15,10
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-         BC    15,L12
-L17      DS    0H
-L12      DS    0H
-L11      DS    0H
+K28      EQU   *
+         BC    15,L14
+L23      DS    0H
+L14      DS    0H
+L13      DS    0H
          LH    15,952(,13)
          C     15,0(,9)
-         BC    8,L7
+         BC    8,L9
          A     15,=F'1'
          STH   15,952(,13)
-         BC    15,L8
-L7       DS    0H
+         BC    15,L10
+L9       DS    0H
          LA    9,4(,9)
          L     2,=F'-1'
          SLR   3,3
@@ -176,6 +186,7 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K29      EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -186,6 +197,7 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K30      EQU   *
          LA    2,1
          SLR   3,3
          ST    2,80(,13)
@@ -196,6 +208,7 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K31      EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -206,6 +219,7 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K32      EQU   *
          L     2,=F'-1'
          SLR   3,3
          ST    2,80(,13)
@@ -216,6 +230,7 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K33      EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -226,6 +241,7 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K34      EQU   *
          LA    2,1
          SLR   3,3
          ST    2,80(,13)
@@ -236,23 +252,27 @@ L7       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K35      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K36      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K37      EQU   *
          LA    15,12
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
+K38      EQU   *
          L     2,=F'-7'
          STH   2,952(,13)
          LA    2,2
@@ -260,11 +280,11 @@ L7       DS    0H
          LH    2,952(,13)
          LH    3,960(,13)
          LTR   3,3
-         BC    7,L19
+         BC    7,L39
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(14)
-L19      DS    0H
+L39      DS    0H
          LR    0,2
          SRDA  0,32
          DR    0,3
@@ -280,6 +300,7 @@ L19      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K40      EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -290,14 +311,15 @@ L19      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K41      EQU   *
          LH    2,952(,13)
          LH    3,960(,13)
          LTR   3,3
-         BC    7,L20
+         BC    7,L42
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(14)
-L20      DS    0H
+L42      DS    0H
          LR    0,2
          SRDA  0,32
          DR    0,3
@@ -313,6 +335,7 @@ L20      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K43      EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -323,6 +346,7 @@ L20      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K44      EQU   *
          LH    2,952(,13)
          LCR   2,2
          SLL   2,16
@@ -332,11 +356,11 @@ L20      DS    0H
          SLL   3,16
          SRA   3,16
          LTR   3,3
-         BC    7,L21
+         BC    7,L45
          L     15,152(,13)
          BALR  14,15
          DC    AL1(3),AL3(14)
-L21      DS    0H
+L45      DS    0H
          LR    0,2
          SRDA  0,32
          DR    0,3
@@ -352,23 +376,27 @@ L21      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K46      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K47      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K48      EQU   *
          LA    15,14
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
+K49      EQU   *
          LA    2,20
          STH   2,952(,13)
          LH    2,952(,13)
@@ -384,23 +412,27 @@ L21      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K50      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K51      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K52      EQU   *
          LA    15,18
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
+K53      EQU   *
          LA    2,1
          LA    3,3
          S     9,=F'4'
@@ -408,25 +440,25 @@ L21      DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L22
+         BC    2,L54
          LR    1,15
          A     1,=F'32768'
          CL    1,=F'65535'
-         BC    13,L24
+         BC    13,L56
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(19)
-L24      DS    0H
+L56      DS    0H
          LR    1,14
          A     1,=F'32768'
          CL    1,=F'65535'
-         BC    13,L25
+         BC    13,L57
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(19)
-L25      DS    0H
+L57      DS    0H
          STH   15,952(,13)
-L23      DS    0H
+L55      DS    0H
          LH    2,952(,13)
          BCTR  2,0
          SLL   2,1
@@ -440,14 +472,14 @@ L23      DS    0H
          SLL   3,16
          SRA   3,16
          STH   3,0(,2)
-L26      DS    0H
+L58      DS    0H
          LH    15,952(,13)
          C     15,0(,9)
-         BC    8,L22
+         BC    8,L54
          A     15,=F'1'
          STH   15,952(,13)
-         BC    15,L23
-L22      DS    0H
+         BC    15,L55
+L54      DS    0H
          LA    9,4(,9)
          LH    2,968(,13)
          LH    3,970(,13)
@@ -467,29 +499,34 @@ L22      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K59      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K60      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
+K61      EQU   *
          LA    15,21
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-B6       EQU   P1
-L6       DS    0H
+K62      EQU   *
+B8       EQU   P1
+L8       DS    0H
          LA    9,Q1-0(10)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K63      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -499,10 +536,20 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
+         DC    A(K6),F'3',A(K7),F'3',A(K18),F'8',A(K19),F'8'
+         DC    A(K20),F'8',A(K21),F'8',A(K25),F'9',A(K26),F'9'
+         DC    A(K27),F'9',A(K28),F'9',A(K29),F'12',A(K30),F'12'
+         DC    A(K31),F'12',A(K32),F'12',A(K33),F'12',A(K34),F'12'
+         DC    A(K35),F'12',A(K36),F'12',A(K37),F'12',A(K38),F'12'
+         DC    A(K40),F'14',A(K41),F'14',A(K43),F'14',A(K44),F'14'
+         DC    A(K46),F'14',A(K47),F'14',A(K48),F'14',A(K49),F'14'
+         DC    A(K50),F'18',A(K51),F'18',A(K52),F'18',A(K53),F'18'
+         DC    A(K59),F'20',A(K60),F'20',A(K61),F'20',A(K62),F'20'
+         DC    A(K63),F'21'
          DC    A(0)
 PASDATA  CSECT
-G15      DC    X'96958500'
-G18      DC    X'A38899858500'
+G17      DC    X'96958500'
+G24      DC    X'A38899858500'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

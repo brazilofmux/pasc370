@@ -24,6 +24,14 @@ pinned so that the SHA256s in the notes reproduce.
   past the end; reading such a real is IOResult 106; Round and Trunc
   reach -2147483648; BlockRead and BlockWrite after an error report
   none done.
+- A run-time error the run-time library finds itself (a digit expected
+  on input, a field width below 1, a file not open) names the line of
+  the call, where it said line 0: each call into the run-time has its
+  return point and line in PASLINE beside the Pascal calls'.
+- bench/run370.py writes each program's SYSPRINT and SYSTERM empty
+  before it runs: one the program never opened (an abend, or Turbo's
+  halt) had no end of file, and printing it read what the track held
+  before.  run-tests.sh's batches are 18 programs, for the two steps.
 
 ## 2026-12-01
 

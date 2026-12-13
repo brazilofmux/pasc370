@@ -48,6 +48,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K9       EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
@@ -59,19 +60,19 @@ PASMAIN  DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L9
+         BC    2,L10
          L     1,=A(PASGLOB+4432)
          ST    15,0(,1)
-L10      DS    0H
+L11      DS    0H
          L     1,=A(PASGLOB+4432)
          L     2,0(,1)
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L11
+         BC    4,L12
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(8)
-L11      DS    0H
+L12      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
@@ -81,19 +82,19 @@ L11      DS    0H
          LR    1,3
          MR    0,4
          SLDA  0,32
-         BC    14,L12
+         BC    14,L13
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(8)
-L12      DS    0H
+L13      DS    0H
          LR    3,0
          LA    4,1000
          LTR   4,4
-         BC    2,L13
+         BC    2,L14
          L     15,152(,13)
          BALR  14,15
          DC    AL1(2),AL3(8)
-L13      DS    0H
+L14      DS    0H
          LR    0,3
          SRDA  0,32
          DR    0,4
@@ -106,25 +107,25 @@ L13      DS    0H
          L     2,0(,1)
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L14
+         BC    4,L15
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(9)
-L14      DS    0H
+L15      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
          LA    14,4(,2)
-         L     1,=A(G15)
+         L     1,=A(G16)
          MVC   0(16,14),0(1)
          L     1,=A(PASGLOB+4432)
          L     15,0(,1)
          C     15,0(,9)
-         BC    8,L9
+         BC    8,L10
          A     15,=F'1'
          ST    15,0(,1)
-         BC    15,L10
-L9       DS    0H
+         BC    15,L11
+L10      DS    0H
          LA    9,4(,9)
          LA    2,1
          LA    3,20
@@ -133,10 +134,10 @@ L9       DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L16
+         BC    2,L17
          L     1,=A(PASGLOB+4464)
          ST    15,0(,1)
-L17      DS    0H
+L18      DS    0H
          LA    2,1
          LA    3,200
          S     9,=F'4'
@@ -144,19 +145,19 @@ L17      DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L18
+         BC    2,L19
          L     1,=A(PASGLOB+4432)
          ST    15,0(,1)
-L19      DS    0H
+L20      DS    0H
          L     1,=A(PASGLOB+4432)
          L     2,0(,1)
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L20
+         BC    4,L21
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(12)
-L20      DS    0H
+L21      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
@@ -166,19 +167,19 @@ L20      DS    0H
          LR    1,3
          MR    0,4
          SLDA  0,32
-         BC    14,L21
+         BC    14,L22
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(12)
-L21      DS    0H
+L22      DS    0H
          LR    3,0
          LA    4,1000
          LTR   4,4
-         BC    2,L22
+         BC    2,L23
          L     15,152(,13)
          BALR  14,15
          DC    AL1(2),AL3(12)
-L22      DS    0H
+L23      DS    0H
          LR    0,3
          SRDA  0,32
          DR    0,4
@@ -190,11 +191,11 @@ L22      DS    0H
          L     1,=A(PASGLOB+4432)
          L     15,0(,1)
          C     15,0(,9)
-         BC    8,L18
+         BC    8,L19
          A     15,=F'1'
          ST    15,0(,1)
-         BC    15,L19
-L18      DS    0H
+         BC    15,L20
+L19      DS    0H
          LA    9,4(,9)
          SLR   2,2
          L     1,=A(PASGLOB+4456)
@@ -206,43 +207,43 @@ L18      DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L23
+         BC    2,L24
          L     1,=A(PASGLOB+4432)
          ST    15,0(,1)
-L24      DS    0H
+L25      DS    0H
          LA    2,200
          L     1,=A(PASGLOB+4432)
          L     3,0(,1)
          A     3,=F'1'
-         BC    14,L25
+         BC    14,L26
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(15)
-L25      DS    0H
+L26      DS    0H
          S     9,=F'4'
          ST    3,0(,9)
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    4,L26
+         BC    4,L27
          L     1,=A(PASGLOB+4440)
          ST    15,0(,1)
-L27      DS    0H
+L28      DS    0H
          L     1,=A(PASGLOB+4440)
          L     2,0(,1)
          S     2,=F'1'
-         BC    14,L28
+         BC    14,L29
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(16)
-L28      DS    0H
+L29      DS    0H
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L29
+         BC    4,L30
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(16)
-L29      DS    0H
+L30      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
@@ -251,11 +252,11 @@ L29      DS    0H
          L     3,0(,1)
          BCTR  3,0
          CL    3,=F'200'
-         BC    4,L30
+         BC    4,L31
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(16)
-L30      DS    0H
+L31      DS    0H
          MH    3,=H'20'
          LA    1,432(,13)
          AR    3,1
@@ -265,22 +266,22 @@ L30      DS    0H
          BC    2,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L31
+         BC    8,L32
          L     1,=A(PASGLOB+4440)
          L     2,0(,1)
          S     2,=F'1'
-         BC    14,L32
+         BC    14,L33
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(17)
-L32      DS    0H
+L33      DS    0H
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L33
+         BC    4,L34
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(17)
-L33      DS    0H
+L34      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
@@ -290,18 +291,18 @@ L33      DS    0H
          L     1,=A(PASGLOB+4440)
          L     2,0(,1)
          S     2,=F'1'
-         BC    14,L34
+         BC    14,L35
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(17)
-L34      DS    0H
+L35      DS    0H
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L35
+         BC    4,L36
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(17)
-L35      DS    0H
+L36      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
@@ -309,11 +310,11 @@ L35      DS    0H
          L     3,0(,1)
          BCTR  3,0
          CL    3,=F'200'
-         BC    4,L36
+         BC    4,L37
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(17)
-L36      DS    0H
+L37      DS    0H
          MH    3,=H'20'
          LA    1,432(,13)
          AR    3,1
@@ -324,11 +325,11 @@ L36      DS    0H
          L     2,0(,1)
          BCTR  2,0
          CL    2,=F'200'
-         BC    4,L37
+         BC    4,L38
          L     15,152(,13)
          BALR  14,15
          DC    AL1(4),AL3(17)
-L37      DS    0H
+L38      DS    0H
          MH    2,=H'20'
          LA    1,432(,13)
          AR    2,1
@@ -338,40 +339,40 @@ L37      DS    0H
          L     1,=A(PASGLOB+4456)
          L     2,0(,1)
          A     2,=F'1'
-         BC    14,L38
+         BC    14,L39
          L     15,152(,13)
          BALR  14,15
          DC    AL1(19),AL3(19)
-L38      DS    0H
+L39      DS    0H
          L     1,=A(PASGLOB+4456)
          ST    2,0(,1)
-L31      DS    0H
+L32      DS    0H
          L     1,=A(PASGLOB+4440)
          L     15,0(,1)
          C     15,0(,9)
-         BC    8,L26
+         BC    8,L27
          BCTR  15,0
          ST    15,0(,1)
-         BC    15,L27
-L26      DS    0H
+         BC    15,L28
+L27      DS    0H
          LA    9,4(,9)
          L     1,=A(PASGLOB+4432)
          L     15,0(,1)
          C     15,0(,9)
-         BC    8,L23
+         BC    8,L24
          A     15,=F'1'
          ST    15,0(,1)
-         BC    15,L24
-L23      DS    0H
+         BC    15,L25
+L24      DS    0H
          LA    9,4(,9)
          L     1,=A(PASGLOB+4464)
          L     15,0(,1)
          C     15,0(,9)
-         BC    8,L16
+         BC    8,L17
          A     15,=F'1'
          ST    15,0(,1)
-         BC    15,L17
-L16      DS    0H
+         BC    15,L18
+L17      DS    0H
          LA    9,4(,9)
          LA    2,64
          LA    3,1
@@ -382,6 +383,7 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K40      EQU   *
          L     1,=A(PASGLOB+4456)
          L     2,0(,1)
          LA    3,1
@@ -392,8 +394,9 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K41      EQU   *
          LA    2,7
-         L     15,=A(G39)
+         L     15,=A(G42)
          ST    15,80(,13)
          LA    15,7
          ST    15,84(,13)
@@ -403,6 +406,7 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
+K43      EQU   *
          L     2,432(,13)
          LA    3,1
          ST    2,80(,13)
@@ -412,6 +416,7 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K44      EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -421,6 +426,7 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K45      EQU   *
          L     1,=A(PASGLOB+4412)
          L     2,0(,1)
          LA    3,1
@@ -431,14 +437,17 @@ L16      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K46      EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K47      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K48      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -448,10 +457,13 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
+         DC    A(K9),F'5',A(K40),F'21',A(K41),F'21',A(K43),F'21'
+         DC    A(K44),F'21',A(K45),F'21',A(K46),F'21',A(K47),F'21'
+         DC    A(K48),F'22'
          DC    A(0)
 PASDATA  CSECT
-G15      DC    X'81828384858687888991929394959697'
-G39      DC    X'40A2A68197A240'
+G16      DC    X'81828384858687888991929394959697'
+G42      DC    X'40A2A68197A240'
 PASRTAB  DC    F'1'
          DC    A(P1,R1),AL1(16)
          DC    X'A3888540948189954097999687998194'

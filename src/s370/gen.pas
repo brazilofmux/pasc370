@@ -319,6 +319,11 @@ begin
 end;
 
 { call run-time routine o; its parameter list is at cplist(13) }
+procedure gretmark(line: integer); forward;
+
+{ a call into the run-time: its return point and line in PASLINE too,
+  so an error the run-time finds (a digit expected, a field width)
+  says the line it was called from }
 procedure callc(o: opname);
 begin
    rx('LA      ', 1, cplist, 0, 13);
@@ -327,7 +332,8 @@ begin
    wrtname(o);
    writeln(cod, ')');
    pc := pc + 8;
-   rr('BALR    ', 14, 15)
+   rr('BALR    ', 14, 15);
+   gretmark(prevline)
 end;
 
 { ------------------------------------------- what the target decides }
@@ -2098,7 +2104,7 @@ end;
 
 { a Pascal call's return point and its line, in PASLINE, for a
   traceback to say where a routine was called from }
-procedure gretmark(line: integer);
+procedure gretmark;
 var
    n: integer;
 begin

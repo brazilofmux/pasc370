@@ -334,14 +334,22 @@ def main():
     for k, name, inp, dds in jobs:
         jcl += install_jcl(k, name, out)
     for k, name, inp, dds in jobs:
+        # SYSPRINT and SYSTERM are written empty first: a data set the
+        # program never opens (an abend, or Turbo's halt, which writes
+        # no SYSTERM) would otherwise have no end of file, and the step
+        # that prints it would read what the track held before
+        for dsn, trk in ((f'OUT{k}', 10), (f'TRM{k}', 5)):
+            jcl += (f"//{('I' + dsn)[:8]:<8} EXEC PGM=IEBGENER,COND=EVEN\n"
+                    f"//SYSPRINT DD DUMMY\n"
+                    f"//SYSIN    DD DUMMY\n"
+                    f"//SYSUT1   DD DUMMY,DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
+                    f"//SYSUT2   DD DSN=&&{dsn},DISP=(NEW,PASS),UNIT=SYSDA,\n"
+                    f"//            SPACE=(TRK,({trk},{trk})),\n"
+                    f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n")
         jcl += (f"//GO{k}      EXEC PGM={name},REGION=8192K,COND=EVEN,TIME={os.environ.get('GOTIME', '(0,30)')}\n"
                 f"//STEPLIB  DD DSN=HERC01.PASC370.L{k},DISP=SHR\n"
-                f"//SYSPRINT DD DSN=&&OUT{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
-                f"//            SPACE=(TRK,(10,10)),\n"
-                f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
-                f"//SYSTERM  DD DSN=&&TRM{k},DISP=(NEW,PASS),UNIT=SYSDA,\n"
-                f"//            SPACE=(TRK,(5,5)),\n"
-                f"//            DCB=(RECFM=VB,LRECL=255,BLKSIZE=3120)\n"
+                f"//SYSPRINT DD DSN=&&OUT{k},DISP=(OLD,PASS)\n"
+                f"//SYSTERM  DD DSN=&&TRM{k},DISP=(OLD,PASS)\n"
                 f"//SYSUDUMP DD {os.environ.get('DUMP', 'DUMMY')}\n")
         for dn, f in ddin:
             jcl += f"//{dn.upper():<8} DD *\n"

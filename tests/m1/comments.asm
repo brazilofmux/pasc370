@@ -48,6 +48,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K3       EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
@@ -56,18 +57,10 @@ PASMAIN  DS    0H
          ST    2,432(,13)
          L     2,432(,13)
          A     2,=F'1'
-         BC    14,L3
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(19),AL3(7)
-L3       DS    0H
-         ST    2,432(,13)
-         L     2,432(,13)
-         A     2,=F'1'
          BC    14,L4
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(8)
+         DC    AL1(19),AL3(7)
 L4       DS    0H
          ST    2,432(,13)
          L     2,432(,13)
@@ -75,7 +68,7 @@ L4       DS    0H
          BC    14,L5
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(9)
+         DC    AL1(19),AL3(8)
 L5       DS    0H
          ST    2,432(,13)
          L     2,432(,13)
@@ -83,8 +76,16 @@ L5       DS    0H
          BC    14,L6
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(10)
+         DC    AL1(19),AL3(9)
 L6       DS    0H
+         ST    2,432(,13)
+         L     2,432(,13)
+         A     2,=F'1'
+         BC    14,L7
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(19),AL3(10)
+L7       DS    0H
          ST    2,432(,13)
          L     2,432(,13)
          LA    3,1
@@ -95,14 +96,17 @@ L6       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K8       EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K9       EQU   *
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K10      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -112,6 +116,7 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
+         DC    A(K3),F'4',A(K8),F'11',A(K9),F'11',A(K10),F'12'
          DC    A(0)
 PASDATA  CSECT
 PASRTAB  DC    F'1'

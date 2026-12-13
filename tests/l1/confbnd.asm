@@ -44,6 +44,7 @@ P4       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
+K6       EQU   *
          L     2,3076(,10)
          LA    3,1
          ST    2,80(,13)
@@ -53,6 +54,7 @@ P4       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K7       EQU   *
          LA    2,64
          LA    3,1
          ST    2,80(,13)
@@ -62,6 +64,7 @@ P4       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRC)
          BALR  14,15
+K8       EQU   *
          L     2,3080(,10)
          LA    3,1
          ST    2,80(,13)
@@ -71,11 +74,13 @@ P4       DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
+K9       EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
+K10      EQU   *
          LA    9,3072(,10)
          LM    10,14,3052(10)
          BCR   15,14
@@ -84,7 +89,7 @@ Q4       EQU   2968
 R4       EQU   *
          DROP  12,11
 * outer
-P6       DS    0H
+P11      DS    0H
          LR    1,10
          LR    10,9
          S     10,144(,13)
@@ -94,8 +99,8 @@ P6       DS    0H
          LR    12,15
          LA    11,2048(,12)
          LA    11,2048(,11)
-         USING P6,12,11
-         LA    9,Q6-0(10)
+         USING P11,12,11
+         LA    9,Q11-0(10)
          CL    9,148(,13)
          BC    10,*+14
          L     15,152(,13)
@@ -106,20 +111,20 @@ P6       DS    0H
          LR    1,3
          BCTR  1,0
          CL    1,=F'9'
-         BC    13,L7
+         BC    13,L12
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(12)
-L7       DS    0H
+L12      DS    0H
          L     4,3080(,10)
          LR    1,4
          BCTR  1,0
          CL    1,=F'9'
-         BC    13,L8
+         BC    13,L13
          L     15,152(,13)
          BALR  14,15
          DC    AL1(5),AL3(12)
-L8       DS    0H
+L13      DS    0H
          S     9,=F'12'
          ST    2,0(,9)
          ST    3,4(,9)
@@ -128,14 +133,14 @@ L8       DS    0H
          LR    0,1
          L     15,=A(P4)
          BALR  14,15
-K9       EQU   *
+K14      EQU   *
          LA    9,12(,9)
          LA    9,3072(,10)
          LM    10,14,3052(10)
          BCR   15,14
-Q6       EQU   2968
+Q11      EQU   2968
          LTORG
-R6       EQU   *
+R11      EQU   *
          DROP  12,11
 * the main program
          ENTRY PASMAIN
@@ -170,6 +175,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K15      EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
@@ -182,9 +188,9 @@ PASMAIN  DS    0H
          ST    3,4(,9)
          ST    4,8(,9)
          LR    0,10
-         L     15,=A(P6)
+         L     15,=A(P11)
          BALR  14,15
-K10      EQU   *
+K16      EQU   *
          LA    9,12(,9)
          LA    2,456(,13)
          SLR   3,3
@@ -194,13 +200,14 @@ K10      EQU   *
          ST    3,4(,9)
          ST    4,8(,9)
          LR    0,10
-         L     15,=A(P6)
+         L     15,=A(P11)
          BALR  14,15
-K11      EQU   *
+K17      EQU   *
          LA    9,12(,9)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K18      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -210,7 +217,9 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K9),F'12',A(K10),F'15',A(K11),F'16'
+         DC    A(K6),F'8',A(K7),F'8',A(K8),F'8',A(K9),F'8',A(K10),F'8'
+         DC    A(K14),F'12',A(K15),F'13',A(K16),F'15',A(K17),F'16'
+         DC    A(K18),F'17'
          DC    A(0)
 PASDATA  CSECT
 G5       DC    X'899595859940'
@@ -218,7 +227,7 @@ PASRTAB  DC    F'3'
          DC    A(P4,R4),AL1(5)
          DC    X'C9D5D5C5D94040404040404040404040'
          DC    X'404040404040404040404040404040'
-         DC    A(P6,R6),AL1(5)
+         DC    A(P11,R11),AL1(5)
          DC    X'D6E4E3C5D94040404040404040404040'
          DC    X'404040404040404040404040404040'
          DC    A(P1,R1),AL1(16)
