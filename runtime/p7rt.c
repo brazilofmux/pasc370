@@ -77,6 +77,9 @@ static int turbo;
 short p7_inoutres __asm__("P7IORES");   /* Turbo's InOutRes */
 #define inoutres p7_inoutres
 void p7_err(int code, int line);
+/* what an error is about, when the message alone does not say (the
+   file that cannot be opened), or empty */
+static char p7_errname[64];
 
 static int ioerr(int iso, int tp, int line)
 {
@@ -1352,8 +1355,9 @@ void p7_err(int code, int line)
            the step's return code is Turbo's number */
         tpfail(tpcode[code], line);
     }
-    fprintf(stderr, "pasc370: run-time error at line %d: %s\n", line,
-            code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error");
+    fprintf(stderr, "pasc370: run-time error at line %d: %s%s%s\n", line,
+            code >= 0 && code < (int)(sizeof msg / sizeof msg[0]) ? msg[code] : "error",
+            p7_errname[0] ? ", " : "", p7_errname);
     /* the Pascal routine's registers: those its call into C saved in
        CSAVE (STM 14,12,12(13)) */
     if (p7_csave)
@@ -1983,6 +1987,10 @@ static void openf(p7file *f, int size, int text, int writing)
                                 : (text ? "r" : "rb"));
         if (!f->fp) {
             f->mode = 0;
+            /* which DD statement, for ISO's message (Turbo's is TP's
+               number, and a failed open under $I- is no error) */
+            if (!turbo && strncmp(name, "dd:", 3) == 0)
+                sprintf(p7_errname, "DD %.8s", name + 3);
             ioerr(16, 2, 0);
             return;
         }

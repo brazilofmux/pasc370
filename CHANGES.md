@@ -32,6 +32,8 @@ pinned so that the SHA256s in the notes reproduce.
   `output` and `rewrite`, opens the file named, as TP 5.5 does (2 for
   a missing one); they were passed over (p7 a63b8e7a,
   tests/tp/tpasgio).
+- A file that cannot be opened names its DD statement: "cannot open
+  the file, DD DATA".
 - The reference manual is begun: docs/manual, checked by
   bench/manual.py (`make test`, `make manual-run`), built by `make
   manual`.
