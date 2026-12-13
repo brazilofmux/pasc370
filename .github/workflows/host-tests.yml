@@ -34,8 +34,22 @@ jobs:
         if: startsWith(matrix.os, 'ubuntu')
         run: sudo apt-get update && sudo apt-get install -y fpc
       - name: Free Pascal (macOS)
-        if: startsWith(matrix.os, 'macos')
+        if: matrix.os == 'macos-15'
         run: brew install fpc
+      - name: Free Pascal (macOS Intel)
+        # Homebrew has no Intel bottles now, and FPC built from source
+        # there fails to assemble its RTL: Free Pascal's own installer,
+        # which is for Intel and ARM both
+        if: matrix.os == 'macos-15-intel'
+        run: |
+          u='https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg'
+          curl -fsSL -o fpc.dmg "$u"
+          hdiutil attach -nobrowse -mountpoint /tmp/fpcdmg fpc.dmg
+          pkg="$(find /tmp/fpcdmg -maxdepth 2 -name '*.pkg' | head -1)"
+          echo "installing $pkg"
+          sudo installer -pkg "$pkg" -target /
+          hdiutil detach /tmp/fpcdmg
+          fpc -iV
       - name: Free Pascal (Windows)
         if: startsWith(matrix.os, 'windows')
         shell: pwsh

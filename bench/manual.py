@@ -46,7 +46,11 @@ import run370
 
 MAN = os.path.join(ROOT, 'docs', 'manual')
 OUT = os.path.join(ROOT, 'out', 'manual')
-PASC = os.path.join(ROOT, 'out', 'pasc370.exe' if os.name == 'nt' else 'pasc370')
+# the host compiler: pasc370.exe on Windows, whatever os.name the Python
+# there says (MSYS2's is not 'nt')
+PASC = os.path.join(ROOT, 'out', 'pasc370')
+if not os.path.exists(PASC) and os.path.exists(PASC + '.exe'):
+    PASC += '.exe'
 KINDS = ('compile', 'error')
 
 
