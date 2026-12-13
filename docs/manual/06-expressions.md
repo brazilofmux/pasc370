@@ -140,7 +140,10 @@ In Turbo mode integers are TP's types (section 4.8), and arithmetic is
 TP's: operands are widened to the larger of their types and at least
 `integer`, and a result that does not fit wraps, with no error unless
 `{$Q+}` asks for one.  `30000 + 30000` in `integer` is -5536.  `shl`
-and `shr` shift the operand's own width, `shr` filling with zeros.
+and `shr` shift the operand's own width, `shr` filling with zeros.  A
+constant expression is worked in 32 bits, as TP 5.5 works it: with
+`i` an `integer` holding -16, `i shr 2` is 16380, but the constant
+`-16 shr 2` is 1073741820, in TP as here.
 
 ```{.pascal .compile .run}
 {$MODE TURBO}

@@ -152,9 +152,10 @@ read by one, these are its equivalents:
 | an enumeration               | 4     | `PIC S9(9) COMP`       | `INTEGER*4`        |
 | a pointer                    | 4     | `PIC S9(9) COMP`       | `INTEGER*4`        |
 
-A `char` on its own is a word whose last byte holds the character: to
-pass one character to another language, pass a `packed array [1..1]
-of char`.  A `Boolean` PASC370 stores is 0 or 1.
+A `char` on its own is a word whose last byte holds the character.
+Passed to another language through the `fortran` directive (chapter
+10), its argument is the address of that byte, which FORTRAN takes as
+`CHARACTER*1` or `LOGICAL*1` and COBOL as `PIC X`.  A `Boolean` PASC370 stores is 0 or 1.
 
 ## Turbo Pascal's types
 

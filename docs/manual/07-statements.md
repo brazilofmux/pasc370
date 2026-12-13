@@ -55,7 +55,9 @@ end.
 ```
 
 A Turbo `case` with no `else` and no matching label does nothing, as
-in TP.
+in TP.  As in TP, too, Turbo mode does not refuse labels that repeat
+or ranges that overlap: the first label that matches, in the order
+written, is the one taken.  ISO mode refuses a label used twice.
 
 ## Repetitive statements
 
