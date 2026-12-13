@@ -258,6 +258,7 @@ PASMAIN  DS    0H
          LA    1,80(,13)
          L     15,=V(P7@INIT)
          BALR  14,15
+K30      EQU   *
          LR    9,15
          LR    10,9
          S     10,144(,13)
@@ -269,21 +270,9 @@ PASMAIN  DS    0H
          LR    15,2
          LR    14,3
          CR    2,3
-         BC    2,L30
+         BC    2,L31
          ST    15,520(,13)
-L31      DS    0H
-         L     2,520(,13)
-         BCTR  2,0
-         CL    2,=F'40'
-         BC    4,L32
-         L     15,152(,13)
-         BALR  14,15
-         DC    AL1(4),AL3(30)
 L32      DS    0H
-         LA    1,432(,13)
-         AR    2,1
-         LA    3,64
-         STC   3,0(,2)
          L     2,520(,13)
          BCTR  2,0
          CL    2,=F'40'
@@ -292,22 +281,34 @@ L32      DS    0H
          BALR  14,15
          DC    AL1(4),AL3(30)
 L33      DS    0H
+         LA    1,432(,13)
+         AR    2,1
+         LA    3,64
+         STC   3,0(,2)
+         L     2,520(,13)
+         BCTR  2,0
+         CL    2,=F'40'
+         BC    4,L34
+         L     15,152(,13)
+         BALR  14,15
+         DC    AL1(4),AL3(30)
+L34      DS    0H
          LA    1,472(,13)
          AR    2,1
          LA    3,64
          STC   3,0(,2)
          L     15,520(,13)
          C     15,0(,9)
-         BC    8,L30
+         BC    8,L31
          A     15,=F'1'
          ST    15,520(,13)
-         BC    15,L31
-L30      DS    0H
+         BC    15,L32
+L31      DS    0H
          LA    9,4(,9)
-         L     2,=A(G34)
-         L     3,=A(G35)
+         L     2,=A(G35)
+         L     3,=A(G36)
          LA    4,432(,13)
-         L     5,=A(G36)
+         L     5,=A(G37)
          LA    6,40
          S     9,=F'20'
          ST    2,0(,9)
@@ -333,10 +334,10 @@ L30      DS    0H
          LA    9,20(,9)
          LR    2,15
          ST    2,512(,13)
-         L     2,=A(G37)
-         L     3,=A(G38)
+         L     2,=A(G38)
+         L     3,=A(G39)
          LA    4,472(,13)
-         L     5,=A(G39)
+         L     5,=A(G40)
          LA    6,40
          S     9,=F'20'
          ST    2,0(,9)
@@ -362,9 +363,9 @@ L30      DS    0H
          LA    9,20(,9)
          LR    2,15
          ST    2,512(,13)
-         L     2,=A(G40)
-         L     3,=A(G41)
-         L     4,=A(G42)
+         L     2,=A(G41)
+         L     3,=A(G42)
+         L     4,=A(G43)
          S     9,=F'12'
          ST    2,0(,9)
          ST    3,4(,9)
@@ -383,9 +384,9 @@ L30      DS    0H
          LA    9,12(,9)
          LR    2,15
          ST    2,512(,13)
-L43      DS    0H
-         L     2,=A(G44)
-         L     3,=A(G45)
+L44      DS    0H
+         L     2,=A(G45)
+         L     3,=A(G46)
          S     9,=F'8'
          ST    2,0(,9)
          ST    3,4(,9)
@@ -408,12 +409,12 @@ L43      DS    0H
          BC    8,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L46
+         BC    8,L47
          LR    0,10
          L     15,=A(P9)
          BALR  14,15
-K47      EQU   *
-L46      DS    0H
+K48      EQU   *
+L47      DS    0H
          L     2,512(,13)
          SLR   3,3
          CR    2,3
@@ -421,10 +422,10 @@ L46      DS    0H
          BC    7,*+6
          SLR   2,2
          LTR   2,2
-         BC    8,L43
-         L     2,=A(G48)
-         L     3,=A(G49)
-         L     4,=A(G50)
+         BC    8,L44
+         L     2,=A(G49)
+         L     3,=A(G50)
+         L     4,=A(G51)
          S     9,=F'12'
          ST    2,0(,9)
          ST    3,4(,9)
@@ -443,8 +444,8 @@ L46      DS    0H
          LA    9,12(,9)
          LR    2,15
          ST    2,512(,13)
-         L     2,=A(G51)
-         L     3,=A(G52)
+         L     2,=A(G52)
+         L     3,=A(G53)
          S     9,=F'8'
          ST    2,0(,9)
          ST    3,4(,9)
@@ -463,6 +464,7 @@ L46      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
+K54      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -472,26 +474,26 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K47),F'36'
+         DC    A(K30),F'28',A(K48),F'36',A(K54),F'40'
          DC    A(0)
 PASDATA  CSECT
 G10      DC    X'C8859393966B4040'
-G34      DC    X'E5C4C5C6C9D5C540'
-G35      DC    X'4DD7D5C1D4C55D40'
-G36      DC    X'C3C8C1D940404040'
-G37      DC    X'E5C4C5C6C9D5C540'
-G38      DC    X'4DD7D4E2C75D4040'
-G39      DC    X'C3C8C1D940404040'
-G40      DC    X'E5C7C5E340404040'
-G41      DC    X'4DD7D5C1D4C55D40'
-G42      DC    X'D7D9D6C6C9D3C540'
-G44      DC    X'C4C9E2D7D3C1E840'
-G45      DC    X'D7C1E2C3C8C94040'
-G48      DC    X'E5D7E4E340404040'
-G49      DC    X'4DD7D5C1D4C55D40'
-G50      DC    X'D7D9D6C6C9D3C540'
-G51      DC    X'E5C4C5D3C5E3C540'
-G52      DC    X'5C40404040404040'
+G35      DC    X'E5C4C5C6C9D5C540'
+G36      DC    X'4DD7D5C1D4C55D40'
+G37      DC    X'C3C8C1D940404040'
+G38      DC    X'E5C4C5C6C9D5C540'
+G39      DC    X'4DD7D4E2C75D4040'
+G40      DC    X'C3C8C1D940404040'
+G41      DC    X'E5C7C5E340404040'
+G42      DC    X'4DD7D5C1D4C55D40'
+G43      DC    X'D7D9D6C6C9D3C540'
+G45      DC    X'C4C9E2D7D3C1E840'
+G46      DC    X'D7C1E2C3C8C94040'
+G49      DC    X'E5D7E4E340404040'
+G50      DC    X'4DD7D5C1D4C55D40'
+G51      DC    X'D7D9D6C6C9D3C540'
+G52      DC    X'E5C4C5D3C5E3C540'
+G53      DC    X'5C40404040404040'
 PASRTAB  DC    F'2'
          DC    A(P9,R9),AL1(5)
          DC    X'C7D9C5C5E34040404040404040404040'
