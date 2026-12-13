@@ -5,7 +5,20 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
-## Unreleased
+## 2026-12-13
+
+The language reference manual, and the fixes writing it found.
+`docs/manual` describes the language PASC370 compiles, ISO 7185, the
+era's extensions and Turbo Pascal, and what its programs do on MVS:
+twelve chapters and an appendix, each example compiled on every test
+run and the runnable ones run on TK5 and held to the output printed
+after them.  The release carries it as `pasc370.pdf`.  A compile with
+an error now ends PASC with return code 8, so PASCLG goes no further;
+and run-time errors name their line, and a missing DD its name.
+PASC370 is alpha: complete for what it sets out to do, still finding
+its bugs.
+
+Built with mvslovers' cc370 at c562900 (1.6.4-dev) and libc370 2.29.2.
 
 - The front end at p7 120775e4: a type named in a parameter list no
   longer moves the parameters after it onto other frame slots; a

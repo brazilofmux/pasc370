@@ -17,11 +17,11 @@ run-time are new here.
 finds an end point and use starts finding the bugs, the code is alpha.
 Programs that break it are welcome as issues.
 
-As of 2026-12-06 (TK5 Update 6):
+As of 2026-12-13 (TK5 Update 6):
 
 - **It compiles itself on MVS.**  `PASC370`, built by its host build,
   compiles its own 13,300 lines on MVS 3.8j, read from cards, and
-  writes the host's 136,778 lines of assembler byte for byte
+  writes the host's 137,893 lines of assembler byte for byte
   (`bench/selfhost.sh`).  Built on MVS by PASCLG (PASC370, IFOX00,
   IEWL), it does the same (`bench/selfhost-mvs.sh`).
 - **ISO 7185, held to the PAT** (Pascal-P5's acceptance test): P5's
@@ -33,7 +33,7 @@ As of 2026-12-06 (TK5 Update 6):
   units, objects, strings, PChar, the Dos, Strings, Printer and
   Objects units, held to TP's own output; through p7, to SWAG's
   programs, 207 of which print exactly what TP prints.
-- **208 test programs** pass on MVS (`tests/run-tests.sh`), and 204 of
+- **211 test programs** pass on MVS (`tests/run-tests.sh`), and 207 of
   them again when compiled, assembled and linked on the guest through
   PASCLG (`CLG=1 tests/run-tests.sh`); the other four need FORTRAN or
   COBOL compiled on the host, or scratch DDs.
@@ -116,12 +116,15 @@ is the same on SLOW-32 and on MVS 3.8j.
     make mvs                   # out/mvs: PASC370.xmit, PASCRT.xmit,
                                # PASCRT.upd, PASC370.aws (a tape)
 
+The language reference manual is `docs/manual` (`make manual` builds
+its HTML and PDF); each release carries the PDF.
+
 Each release carries the cross compiler for Linux, macOS and Windows,
 built and checked by CI on its own platform, and the MVS package, whose
 SHA256s in the notes `make mvs` reproduces (`CHANGES.md`).
 
 Built and tested with Free Pascal 3.2.2 (`-Miso`) as the seed, and
-mvslovers' cc370 at e11b81c (1.6.4-dev; 1.6.3's as370 cuts the
+mvslovers' cc370 at c562900 (1.6.4-dev; 1.6.3's as370 cuts the
 compiler's own assembler short) with libc370 2.29.2 for the run-time.
 
 `bench/run370.py` needs `tk5-run` (or `RUNNER=`) to submit a deck and
