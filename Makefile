@@ -36,6 +36,16 @@ asm: out/pasc370
 test: out/pasc370
 	@sh tests/host/errs.sh
 	@CC="$(CC)" sh tests/host/dtoa.sh
+	@python3 -I bench/manual.py check
+
+# The reference manual (docs/manual): out/manual/pasc370.html by pandoc,
+# pasc370.pdf by pandoc and xelatex in a container (bench/manual.py).
+# manual-run runs its .run examples on MVS (TK5 up) and checks their output.
+manual: out/pasc370
+	python3 -I bench/manual.py build
+
+manual-run: out/pasc370 runtime
+	python3 -I bench/manual.py run
 
 runtime: out/rt/p7rt.o out/rt/p7main.o out/rt/p7stub.o out/rt/p7dos.o out/rt/p7dtoa.o
 
@@ -83,4 +93,4 @@ out/mvs/UNITS.xmit: out/pasc370 runtime bench/mkunits.py bench/xmitpds.py units/
 check: all runtime
 	sh tests/run-tests.sh
 
-.PHONY: all check-asm asm test runtime check mvs
+.PHONY: all check-asm asm test runtime check mvs manual manual-run

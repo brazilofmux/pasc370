@@ -1,0 +1,7 @@
+# The PASC370 reference manual: its title block and its chapters, in
+# order (bench/manual.py reads this; `make manual` builds the book).
+title: "PASC370 Language Reference"
+subtitle: "ISO 7185 Pascal and Turbo Pascal for MVS 3.8j"
+status: "Draft"
+chapters:
+  - 00-preface.md
