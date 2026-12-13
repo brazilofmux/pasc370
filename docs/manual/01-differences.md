@@ -185,7 +185,8 @@ These it does not catch:
 
 - a variable used before it has a value (it has whatever its storage
   held: program-level variables start as zeros);
-- a function that ends without assigning its result;
+- a function that ends without assigning its result on the path it
+  took (one that assigns it nowhere is refused when compiled);
 - a variant field used when another variant is active;
 - a pointer used after the variable it points to was disposed;
 - an undefined value assigned, compared or written.
