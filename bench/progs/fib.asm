@@ -85,7 +85,7 @@ K9       EQU   *
          BC    14,L10
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(7)
+         DC    AL1(19),AL3(6)
 L10      DS    0H
          ST    2,3040(,10)
 L5       DS    0H

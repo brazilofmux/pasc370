@@ -186,7 +186,7 @@ L23      DS    0H
          BC    14,L24
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(17)
+         DC    AL1(19),AL3(16)
 L24      DS    0H
          L     1,=A(PASGLOB+33208)
          ST    2,0(,1)
@@ -198,7 +198,7 @@ L22      DS    0H
          BC    14,L25
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(19)
+         DC    AL1(19),AL3(18)
 L25      DS    0H
          L     1,=A(PASGLOB+33224)
          ST    2,0(,1)

@@ -342,7 +342,7 @@ L38      DS    0H
          BC    14,L39
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(19)
+         DC    AL1(19),AL3(18)
 L39      DS    0H
          L     1,=A(PASGLOB+4456)
          ST    2,0(,1)
