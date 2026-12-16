@@ -83,6 +83,10 @@ for src in "$T"/*/*.pas; do
         # a card holds 80 columns: this source cannot go in by DD *
         echo "skip $n: lines past column 80"; skip=$((skip + 1)); continue
     fi
+    if [ "$CLG" = 1 ] && grep -q "$(printf '\t')" "$src"; then
+        # Hercules' card reader makes blanks of a tab
+        echo "skip $n: a tab in the source"; skip=$((skip + 1)); continue
+    fi
     arg="$psrc"; [ -f "$d/$n.inp" ] && arg="$psrc:$d/$n.inp"
     run+=("$arg")
 done

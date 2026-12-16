@@ -55,7 +55,7 @@ L9       DS    0H
          BC    14,L10
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(19)
+         DC    AL1(19),AL3(18)
 L10      DS    0H
          ST    3,4(,2)
          LA    9,4(,9)
@@ -461,21 +461,21 @@ L48      DS    0H
          BC    14,L50
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(45)
+         DC    AL1(19),AL3(44)
 L50      DS    0H
          LR    4,0
          AR    3,4
          BC    14,L51
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(45)
+         DC    AL1(19),AL3(44)
 L51      DS    0H
          ST    3,552(,13)
          BC    15,L42
 L49      DS    0H
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(1),AL3(45)
+         DC    AL1(1),AL3(44)
 L42      DS    0H
          LA    9,4(,9)
          L     15,544(,13)

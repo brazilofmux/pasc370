@@ -38,7 +38,7 @@ everything written before the error.
 | index out of range                            | 201   | an index outside the array's bounds        |
 | set element out of range                      | 201   | an element outside the set's base type     |
 | integer overflow                              | 215   | a result past `maxint` (ISO mode; Turbo's `{$Q+}`) |
-| div by zero                                   | 200   | `div` or `mod` by 0, or `/` by 0.0         |
+| division by zero                              | 200   | `div` or `mod` by 0, or `/` by 0.0         |
 | mod by a divisor that is not positive         | 200   | `i mod j` with `j < 0` (ISO 6.7.2.2)       |
 | trunc of a number too large                   | 207   | `trunc` of a real outside the integers     |
 | round of a number too large                   | 207   | `round` likewise                           |
@@ -56,7 +56,7 @@ everything written before the error.
 | read past the end of a file                   | 100   | a `read` or `get` when `eof` is true       |
 | a digit was expected                          | 106   | `read` of a number when the input is not one |
 | integer too large                             | 106   | `read` of an integer past `maxint`         |
-| real too large                                | 106   | `read` of a real past 7.2e75               |
+| real too large                                | 205   | a real result past 7.2e75, or `exp` of more than 174.67; `read` of one (Turbo: 106) |
 | put with the file buffer undefined            |       | `put` before the buffer variable is assigned |
 | field width less than 1                       |       | `write(x:w)` with `w < 1`                  |
 | fraction digits less than 1                   |       | `write(r:w:d)` with `d < 1`                |
@@ -69,18 +69,19 @@ A fault the hardware finds, a program interrupt, is caught and told
 with the machine's registers, then the traceback:
 
 ```
-pasc370: program interrupt 12 (exponent overflow) at PASCODE+B0
-R0  000D4360  R1  000A5728  R2  00000001  R3  00000003
-R4  00000001  R5  0000000A  R6  000D3FD0  R7  000D41C0
-R8  000A4CF8  R9  008A3F94  R10 008A3400  R11 000A6574
-R12 000A5574  R13 000A56D8  R14 00000003  R15 00000001
-pasc370:   in the main program
+pasc370: program interrupt 4 (protection) at PASCODE+60
+R0  008A3400  R1  008A3400  R2  00000010  R3  00000001
+R4  00000001  R5  0000000A  R6  000D4FD0  R7  000D51C0
+R8  000A4CF8  R9  008A3F30  R10 008A3398  R11 000A6DDC
+R12 000A5DDC  R13 000A5F38  R14 400A5EFA  R15 000A5DDC
+pasc370:   in POKE
+pasc370:   called from the main program at line 12
 ```
 
 with return code 12.  PASC370's own checks find most errors before
-the hardware would; what reaches an interrupt is a real result too
-large, past 7.2e75 (an exponent overflow), or a program that has
-stored through a pointer it should not have.  `PASCODE+B0` is the
+the hardware would; what reaches an interrupt is mostly a program that
+has stored through a pointer it should not have, as the one here did.
+`PASCODE+60` is the
 instruction's place in the program's code, which the assembler
 listing of PASCLG's ASM step finds.
 

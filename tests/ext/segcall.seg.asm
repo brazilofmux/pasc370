@@ -39,7 +39,7 @@ L6       DS    0H
          BC    14,L7
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(14)
+         DC    AL1(19),AL3(13)
 L7       DS    0H
          LR    3,0
          LR    2,3
@@ -86,7 +86,7 @@ L9       DS    0H
          BC    14,L10
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(18)
+         DC    AL1(19),AL3(17)
 L10      DS    0H
          ST    3,0(,2)
          LA    9,3072(,10)
@@ -279,7 +279,7 @@ L18      DS    0H
          BC    14,L19
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(34)
+         DC    AL1(19),AL3(33)
 L19      DS    0H
          ST    3,0(,2)
          L     15,2964(,10)
@@ -384,7 +384,7 @@ HELPER   DS    0H
          BC    14,L22
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(42)
+         DC    AL1(19),AL3(41)
 L22      DS    0H
          L     1,=A(LIB#G+0)
          ST    2,0(,1)

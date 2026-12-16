@@ -3066,7 +3066,7 @@ K345     EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K346     EQU   *
-         LA    15,44
+         LA    15,43
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

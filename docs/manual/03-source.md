@@ -69,7 +69,9 @@ reals.  A real constant must be within the range of `real` (section
 1.5): `1.0e100` is refused.
 
 In Turbo mode `$` introduces a hexadecimal integer of up to 32 bits,
-`$FF` or `$7FFFFFFF`; `$FFFFFFFF` is -1.
+`$FF` or `$7FFFFFFF`; `$FFFFFFFF` is -1.  It takes `1.e3` for a real,
+though not `1.`, and needs no blank between a number and a word:
+`1to 3`.
 
 ## Strings
 
@@ -78,12 +80,16 @@ written twice: `'it''s'`.  ISO strings have at least one character; a
 string of one is a `char` constant.  A string can be up to 1024
 characters, but it must close on the line where it opened, so a source
 read on MVS, 80 columns to the line, holds strings of up to 78; a
-longer one is built from pieces, or read as data.
+longer one is built from pieces, or read as data.  A tab or another
+control character in a string is itself; anywhere else it is a blank.
+A tab sent to MVS through Hercules' card reader is blanks already,
+to the next column of eight: `chr(5)` is the tab that survives it.
 
 Turbo mode allows the empty string `''`, and two ways of naming a
 character by its code, joined to a string with no blank between:
 `#13` is `chr(13)`, and `^M` is control-M, `chr(13)` too.  The code is
-EBCDIC's: `#65` is not `'A'` here, as it is on a PC.
+EBCDIC's: `#65` is not `'A'` here, as it is on a PC.  A code past 255
+loses all but its low byte, as in TP.
 
 ```{.pascal .compile .run}
 {$MODE TURBO}

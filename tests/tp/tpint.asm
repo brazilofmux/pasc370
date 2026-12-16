@@ -1571,7 +1571,7 @@ K157     EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K158     EQU   *
-         LA    15,34
+         LA    15,33
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

@@ -1820,7 +1820,7 @@ K198     EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K199     EQU   *
-         LA    15,64
+         LA    15,63
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

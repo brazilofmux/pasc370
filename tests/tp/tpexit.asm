@@ -345,16 +345,22 @@ K37      EQU   *
          BALR  14,15
          DC    AL1(3),AL3(27)
 L38      DS    0H
+         C     2,=F'-1'
+         BC    7,L39
+         LCR   3,3
+         BC    15,L40
+L39      DS    0H
          LR    0,3
          SRDA  0,32
          DR    0,2
          LR    3,1
+L40      DS    0H
          LR    2,3
          SLL   2,16
          SRA   2,16
          STH   2,960(,13)
          LA    2,11
-         L     15,=A(G39)
+         L     15,=A(G41)
          ST    15,80(,13)
          LA    15,11
          ST    15,84(,13)
@@ -365,34 +371,34 @@ L38      DS    0H
          LA    1,80(,13)
          L     15,=V(P7@WRS)
          BALR  14,15
-K40      EQU   *
+K42      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-K41      EQU   *
+K43      EQU   *
          LA    15,600(,13)
          LA    15,256(,15)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@TEND)
          BALR  14,15
-K42      EQU   *
-         LA    15,29
+K44      EQU   *
+         LA    15,28
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
          BALR  14,15
-K43      EQU   *
+K45      EQU   *
 B32      EQU   P1
 L32      DS    0H
          LA    9,Q1-0(10)
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
-K44      EQU   *
+K46      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -407,15 +413,15 @@ PASLINE  CSECT
          DC    A(K19),F'11',A(K20),F'11',A(K21),F'11',A(K25),F'19'
          DC    A(K26),F'19',A(K27),F'19',A(K28),F'19',A(K29),F'19'
          DC    A(K30),F'21',A(K31),F'21',A(K34),F'25',A(K35),F'25'
-         DC    A(K36),F'25',A(K37),F'25',A(K40),F'28',A(K41),F'28'
-         DC    A(K42),F'28',A(K43),F'28',A(K44),F'29'
+         DC    A(K36),F'25',A(K37),F'25',A(K42),F'28',A(K43),F'28'
+         DC    A(K44),F'28',A(K45),F'28',A(K46),F'29'
          DC    A(0)
 PASDATA  CSECT
 G8       DC    X'868999A2A37A4000'
 G17      DC    X'8881958493858400'
 G24      DC    X'A285839695847A4000'
 G33      DC    X'9481899500'
-G39      DC    X'9596A3409985818388858400'
+G41      DC    X'9596A3409985818388858400'
 PASRTAB  DC    F'3'
          DC    A(P6,R6),AL1(5)
          DC    X'C6C9D9E2E34040404040404040404040'

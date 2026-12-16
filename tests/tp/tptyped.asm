@@ -67,7 +67,7 @@ K18      EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K19      EQU   *
-         LA    15,25
+         LA    15,24
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
@@ -810,7 +810,7 @@ K93      EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K94      EQU   *
-         LA    15,39
+         LA    15,38
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

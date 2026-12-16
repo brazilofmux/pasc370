@@ -696,7 +696,7 @@ K92      EQU   *
          BC    13,L95
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(88)
+         DC    AL1(5),AL3(87)
 L95      DS    0H
          LR    1,14
          A     1,=F'32768'
@@ -704,7 +704,7 @@ L95      DS    0H
          BC    13,L96
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(88)
+         DC    AL1(5),AL3(87)
 L96      DS    0H
          STH   15,3440(,13)
 L94      DS    0H
@@ -1866,7 +1866,7 @@ K236     EQU   *
          L     15,=V(P7@ERASE)
          BALR  14,15
 K237     EQU   *
-         LA    15,115
+         LA    15,114
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

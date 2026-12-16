@@ -5,6 +5,38 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
+## Unreleased
+
+Defects the slow-32 session found while writing p7's own manual, all
+of them in v2026.12.13 too.  The front end at p7 95dbd4b3.
+
+- Files inside other variables: a local array or record with a file in
+  it, and one made by `new`, starts with its files closed, where it
+  took whatever the storage held; they are closed when the routine
+  ends, when a `goto` leaves it, and by `dispose` (and Turbo's FreeMem
+  and Release).
+- A run-time or compile-time error in the last thing on a line names
+  that line, not the next one's.
+- A real result too large is the error "real too large", with its line
+  (Turbo's 205), where it was a program interrupt and the registers;
+  so is `exp` past 174.67.
+- -2147483648 `div` -1 is an integer overflow, where the divide
+  instruction stopped the program; in Turbo mode it wraps, and `mod`
+  gives 0.
+- A tab or other control character in a string is itself, where it was
+  read as a blank; the host compiler gives a tab EBCDIC's code, X'05'.
+  (Hercules' card reader makes blanks of a tab before PASC370 sees it.)
+- `-maxint - 1` is a constant.  Turbo's integer constants wrap at 32
+  bits, and `trunc`, `round` and `abs` of a real constant are
+  constants.
+- An unpacked array or record inside a packed one gives its components
+  as `var` parameters (ISO 6.6.3.3); Turbo refuses no component.
+- A program parameter that is not declared is refused (ISO 6.10).
+- Turbo: `system.inc` is the standard one whatever the program calls
+  its own; `1to`, `1.e3`, `#256`, repeated variant labels, and a
+  constant `succ` or `pred` past its type are taken, as TP 5.5 does.
+- "div by zero" is now "division by zero".
+
 ## 2026-12-13
 
 The language reference manual, and the fixes writing it found.

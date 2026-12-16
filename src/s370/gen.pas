@@ -296,14 +296,15 @@ begin
    else rf('A       ', r, v)
 end;
 
-{ the run-time error code at the current line: a stub that never
-  returns }
+{ the run-time error code, at the line of the last symbol taken in
+  (prevline: symline is already the next one's, which may be on the
+  line after the statement): a stub that never returns }
 procedure grterror(code: integer);
 begin
    rx('L       ', 15, cerr, 0, 13);
    rr('BALR    ', 14, 15);
    wps('DC      ');
-   writeln(cod, 'AL1(', code:1, '),AL3(', symline:1, ')');
+   writeln(cod, 'AL1(', code:1, '),AL3(', prevline:1, ')');
    pc := pc + 4
 end;
 
@@ -693,14 +694,65 @@ begin
       neg := na <> nb;
       bnscale(num, den, ea + eb - 156)
    end else begin
-      if fb.n = 0 then error(45);
+      if fb.n = 0 then error(44);
       num := fa;
       den := fb;
       neg := na <> nb;
       bnscale(num, den, ea - eb)
    end;
+   { a result too large is told at the line of the last operand }
+   i := symline;
+   symline := prevline;
    if num.n = 0 then gcrealop := newreal(0, 0, 0, 0)
-   else gcrealop := hfpquot(num, den, neg)
+   else gcrealop := hfpquot(num, den, neg);
+   symline := i
+end;
+
+{ Turbo's constant trunc (rnd false) or round of real constant i, from
+  its hexadecimal digits; kept negative, which reaches one further }
+function gcrealtoint(i: integer; rnd: boolean): integer;
+var
+   k, n, d, v, w: integer;
+begin
+   n := reals[i].c3 div 256 mod 128 - 64;   { digits before the point }
+   v := 0;
+   if n > 8 then overflow;
+   if n >= 0 then
+      for k := 0 to n do begin
+         { digit k, from 0, of the fraction's fourteen }
+         if k < 2 then w := reals[i].c3 mod 256 * 256
+         else if k < 6 then w := reals[i].c2
+         else w := reals[i].c1;
+         if k < 2 then d := k else d := (k - 2) mod 4;
+         while d > 0 do begin
+            w := w mod 4096 * 16;
+            d := d - 1
+         end;
+         d := w div 4096;
+         if k = n then begin
+            if not rnd or (d < 8) then d := 0 else d := 1
+         end else begin
+            if v < -134217728 then overflow;
+            v := v * 16
+         end;
+         if v < -maxint - 1 + d then overflow;
+         v := v - d
+      end;
+   if reals[i].c3 < 32768 then begin
+      if v < -maxint then overflow;
+      v := -v
+   end;
+   gcrealtoint := v
+end;
+
+{ real constant i without its sign }
+function gcrealabs(i: integer): integer;
+begin
+   if reals[i].c3 >= 32768 then
+      gcrealabs := newreal(reals[i].c0, reals[i].c1, reals[i].c2,
+                           reals[i].c3 - 32768)
+   else
+      gcrealabs := i
 end;
 
 { real constant i negated }
@@ -796,7 +848,13 @@ begin
                j := j + 1;
             ebc[c] := j;
             j := j + 1
-         end
+         end;
+   { a tab is X'05' in EBCDIC, 9 on an ASCII host (the two change
+     places: still a permutation) }
+   if ord(' ') = 32 then begin
+      ebc[chr(9)] := 5;
+      ebc[chr(5)] := 9
+   end
 end;
 
 function gchar(c: char): integer;
@@ -1437,7 +1495,8 @@ end;
   result moves down into y's register. }
 procedure gop(op: symbol; var x, y: item);
 var
-   swapped: boolean;
+   swapped, byneg1: boolean;
+   l1, l2: integer;
 begin
    if (x.mode = mreg) and (y.mode = mconst) and
       ((op = splus) or (op = sminus)) then begin
@@ -1448,24 +1507,49 @@ begin
       end
    end else begin
       swapped := x.mode <> mreg;
+      { DR stops the program at -2147483648 by -1, whose quotient does
+        not fit: a divisor of -1 goes another way }
+      byneg1 := true;
+      if y.mode = mconst then byneg1 := y.val = -1;
       gload(y);
       if swapped then gload(x);
       if op = sdiv then begin
          rr('LTR     ', y.r, y.r);
          gerrunless(7, 3);
+         if byneg1 then begin
+            l1 := gnewlabel;
+            l2 := gnewlabel;
+            rf('C       ', y.r, -1);
+            bc(7, l1);
+            rr('LCR     ', x.r, x.r);
+            govf;
+            gjump(l2);
+            glabel(l1)
+         end;
          rr('LR      ', 0, x.r);
          sh('SRDA    ', 0, 32);
          rr('DR      ', 0, y.r);
-         rr('LR      ', x.r, 1)
+         rr('LR      ', x.r, 1);
+         if byneg1 then glabel(l2)
       end else if (op = smod) and turbo then begin
          { Turbo: the remainder, the dividend's sign; only a zero
            divisor is an error }
          rr('LTR     ', y.r, y.r);
          gerrunless(7, 3);
+         if byneg1 then begin
+            l1 := gnewlabel;
+            l2 := gnewlabel;
+            rf('C       ', y.r, -1);
+            bc(7, l1);
+            rr('SLR     ', x.r, x.r);
+            gjump(l2);
+            glabel(l1)
+         end;
          rr('LR      ', 0, x.r);
          sh('SRDA    ', 0, 32);
          rr('DR      ', 0, y.r);
-         rr('LR      ', x.r, 0)
+         rr('LR      ', x.r, 0);
+         if byneg1 then glabel(l2)
       end else if op = smod then begin
          rr('LTR     ', y.r, y.r);
          gerrunless(2, 2);
@@ -2239,18 +2323,23 @@ end;
 { R9 := the bottom of block lab's frame, less depth; low is the
   block's lowest local.  The frame's size waits on its deepest
   expression, so it is Q<lab>, an EQU after the block's code }
-procedure gsetsp(lab, low, depth: integer);
+procedure gspaddr(r, base, lab, low, depth: integer);
 begin
    if bias + low - 8 * (maxslot - nhome) - depth >= 0 then begin
       wop('LA      ');
-      writeln(cod, '9,Q', lab:1, '-', depth:1, '(10)');
+      writeln(cod, r:1, ',Q', lab:1, '-', depth:1, '(', base:1, ')');
       pc := pc + 4
    end else begin
       wop('L       ');
-      writeln(cod, '9,=A(Q', lab:1, '-', depth:1, ')');
+      writeln(cod, r:1, ',=A(Q', lab:1, '-', depth:1, ')');
       pc := pc + 8;
-      rr('AR      ', 9, 10)
+      rr('AR      ', r, base)
    end
+end;
+
+procedure gsetsp(lab, low, depth: integer);
+begin
+   gspaddr(9, 10, lab, low, depth)
 end;
 
 { a routine for PASRTAB: its label, and its symbol or 0 for main }
@@ -2922,12 +3011,13 @@ begin
    x.pk := false
 end;
 
-procedure gnew(var x: item; n: integer);
+{ new(x), n bytes; files: there are files among them }
+procedure gnew(var x: item; n: integer; files: boolean);
 var
    y: item;
 begin
    pargimm(0, n);
-   gcallrt('p7_new  ');
+   if files then gcallrt('p7_newz ') else gcallrt('p7_new  ');
    y.mode := mreg;
    y.typ := x.typ;
    y.r := getreg;
@@ -2936,11 +3026,13 @@ begin
    gstore(x, y)
 end;
 
-procedure gdispose(var x: item);
+{ dispose(x): the run-time knows its block's size, and closes the files
+  in it; n and files are SLOW-32's }
+procedure gdispose(var x: item; n: integer; files: boolean);
 begin
    gload(x);
    parg(0, x.r);
-   pargimm(1, symline);
+   pargimm(1, prevline);
    gcallrt('p7_disp ');
    freereg(x.r)
 end;
@@ -3075,7 +3167,7 @@ begin
    pargadr(0, t);
    parg(1, a.r);
    parg(2, b.r);
-   pargimm(3, symline);
+   pargimm(3, prevline);
    gcallrt('p7_srng ');
    freereg(b.r);
    freereg(a.r)
@@ -3320,6 +3412,7 @@ begin
          gerrunless(7, 3);
          rr('DDR     ', px - 16, py - 16)
       end;
+      gretmark(prevline);     { where an exponent overflow stops }
       gsettle(base, x, true, px)
    end else begin
       rr('CDR     ', px - 16, py - 16);
@@ -3352,7 +3445,9 @@ begin
    gload(x);
    pargreal(0, x.r);
    fsave(false);
-   if o = 'atan    ' then callc('p7_atan ') else callc(o);
+   if o = 'atan    ' then callc('p7_atan ')
+   else if o = 'exp     ' then callc('p7_exp  ')
+   else callc(o);
    if r then rx('STD     ', 0, cscr + 8, 0, 13);
    fsave(true);
    if r then rx('LD      ', x.r - 16, cscr + 8, 0, 13)
@@ -3369,7 +3464,10 @@ procedure grealfn(code: integer; var x: item);
 begin
    gload(x);
    if code = 1 then rr('LPDR    ', x.r - 16, x.r - 16)
-   else if code = 2 then rr('MDR     ', x.r - 16, x.r - 16)
+   else if code = 2 then begin
+      rr('MDR     ', x.r - 16, x.r - 16);
+      gretmark(prevline)
+   end
    else grealcall('p7_sqrt ', x, true)
 end;
 
@@ -3462,12 +3560,13 @@ begin
    for i := 1 to n do freereg(2)
 end;
 
-{ the file variable at frame offset adr: o (p7_finit or p7_fcls) }
-procedure glocalfile(o: opname; adr: integer);
+{ the variable of n bytes at frame offset adr, a file or with files in
+  it: o (p7_finit or p7_fcls) }
+procedure glocalfile(o: opname; adr, n: integer);
 begin
    frx('LA      ', 15, adr);
-   if turbo then rx('LA      ', 15, tprec, 0, 15);
    parg(0, 15);
+   pargimm(1, n);
    gcallrt(o)
 end;
 
@@ -3527,6 +3626,17 @@ procedure gnonlocal(lab, tlev, low, dyn: integer);
 var
    k: integer;
 begin
+   { the files of the routines left are closed while the stack still
+     holds them: those below the stack pointer there will be (a block's
+     own conformant arrays, lower still, hold no files) }
+   rx('L       ', 1, bias + offsl, 0, 10);
+   for k := 1 to level - tlev - 1 do
+      rx('L       ', 1, bias + offsl, 0, 1);
+   if tlev = 0 then gspaddr(15, 1, mainlab, gframestart(0), 0)
+   else gspaddr(15, 1, syms[active[tlev]].adr,
+                -((-low + 7) div 8 * 8), 0);
+   parg(0, 15);
+   gcallrt('p7_fgoto');
    rx('L       ', 1, bias + offsl, 0, 10);
    for k := 1 to level - tlev - 1 do
       rx('L       ', 1, bias + offsl, 0, 1);
@@ -3612,7 +3722,7 @@ begin
       pargadr(0, y);
       pargimm(1, lo);
       pargimm(2, hi);
-      pargimm(3, symline);
+      pargimm(3, prevline);
       gcallrt('p7_schk ')
    end
 end;
@@ -4646,7 +4756,7 @@ procedure gsetelem(o: opname; var s, e: item);
 begin
    pargadr(0, s);
    parg(1, e.r);
-   pargimm(2, symline);
+   pargimm(2, prevline);
    gcallrt(o);
    freereg(e.r);
    gfree(s)
@@ -4691,7 +4801,7 @@ begin
    gload(x);
    parg(0, x.r);
    freereg(x.r);
-   pargimm(1, symline);
+   pargimm(1, prevline);
    gcallrt('p7_runer')
 end;
 
@@ -4808,10 +4918,10 @@ begin
 end;
 
 { x := a new block of n bytes, its address in a register }
-procedure gnewptr(var x: item; n: integer);
+procedure gnewptr(var x: item; n: integer; files: boolean);
 begin
    pargimm(0, n);
-   gcallrt('p7_new  ');
+   if files then gcallrt('p7_newz ') else gcallrt('p7_new  ');
    x.r := getreg;
    rr('LR      ', x.r, 15);
    x.mode := mreg;
@@ -4823,7 +4933,7 @@ procedure gdisptemp(var ts: item);
 begin
    rx('L       ', 15, depth - ts.adr, 0, 9);
    parg(0, 15);
-   pargimm(1, symline);
+   pargimm(1, prevline);
    gcallrt('p7_disp ')
 end;
 
@@ -4891,7 +5001,7 @@ end;
 procedure gstrrt(o: opname; var s: item);
 begin
    pargadr(0, s);
-   pargimm(1, symline);
+   pargimm(1, prevline);
    gcallrt(o);
    gfree(s)
 end;
@@ -4943,7 +5053,7 @@ end;
 { $I+: after an I/O operation, its error ends the program }
 procedure giochk;
 begin
-   pargimm(0, symline);
+   pargimm(0, prevline);
    gcallrt('p7_iochk')
 end;
 

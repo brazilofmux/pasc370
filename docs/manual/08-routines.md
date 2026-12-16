@@ -45,7 +45,9 @@ A *value* parameter is a copy of the argument, which can be any
 expression of a compatible type.  A *variable* parameter, `var`, is
 the argument itself, which must be a variable; neither a field of a
 packed record nor a component of a packed array may be one (ISO
-6.6.3.3).  Arguments are evaluated first to last (section 1.3).
+6.6.3.3).  It is the innermost structure that counts: an element of an
+unpacked array that is a field of a packed record may.  Turbo mode, as
+TP, allows them all.  Arguments are evaluated first to last (section 1.3).
 
 A procedure or function may itself be a parameter, its heading
 written in the parameter list.  The argument may be a routine nested

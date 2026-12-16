@@ -497,7 +497,7 @@ K65      EQU   *
          L     15,=V(P7@CLOSE)
          BALR  14,15
 K66      EQU   *
-         LA    15,17
+         LA    15,16
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

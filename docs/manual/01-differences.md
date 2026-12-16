@@ -155,7 +155,8 @@ end.
 
 A program parameter that is not a file (F.10) is bound to nothing
 outside the program: it is the program's variable of that name and
-no more.  F.1 and F.9 do not arise: no character is prohibited, and a
+no more.  Either kind must be declared as a variable of the program,
+all but `input` and `output` (ISO 6.10).  F.1 and F.9 do not arise: no character is prohibited, and a
 page is a form feed like any other character.
 
 ## Errors
@@ -171,7 +172,7 @@ step's return code 12 (chapter 12):
 - integer overflow, division by zero (`div`, or `/` of reals), and
   `mod` by a divisor not positive;
 - `trunc` or `round` of a real too large for an integer;
-- real overflow (as a program interrupt, with the registers);
+- a real result too large, past 7.2E+75;
 - `ln` of a number not positive, `sqrt` of a negative one;
 - a `case` selector no label matches;
 - a nil pointer dereferenced, or disposed;

@@ -59,8 +59,8 @@ end.
 `/` always gives a real, even of two integers: `7 / 2` is 3.5.  When
 one operand of `+`, `-`, `*` or a comparison is real and the other
 integer, the integer is converted.  Real arithmetic is the hardware's
-(section 1.5), and a result too large for it is a program interrupt
-that ends the program; dividing by zero is caught as an error.
+(section 1.5); a result too large for it, and dividing by zero, are
+errors, and caught.
 
 `trunc(x)` is `x` with its fraction dropped, toward zero.  `round(x)`
 is the nearest integer, a half away from zero (ISO 6.6.6.3):

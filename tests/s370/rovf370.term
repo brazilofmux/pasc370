@@ -1,0 +1,3 @@
+pasc370: run-time error at line 8: real too large
+pasc370:   in SQUARE
+pasc370:   called from the main program at line 13

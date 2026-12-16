@@ -68,6 +68,7 @@ K4       EQU   *
          LD    0,440(,13)
          LD    2,=X'4110000000000000'
          SDR   0,2
+K5       EQU   *
          STD   0,440(,13)
          LD    0,440(,13)
          STD   0,80(,13)
@@ -75,7 +76,7 @@ K4       EQU   *
          LA    1,80(,13)
          L     15,=V(P7@ROUND)
          BALR  14,15
-K5       EQU   *
+K6       EQU   *
          LD    0,3032(,10)
          LR    0,15
          LR    15,0
@@ -88,20 +89,20 @@ K5       EQU   *
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-K6       EQU   *
+K7       EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-K7       EQU   *
+K8       EQU   *
          LD    0,440(,13)
          STD   0,80(,13)
          STD   0,3032(,10)
          LA    1,80(,13)
          L     15,=V(P7@TRUNC)
          BALR  14,15
-K8       EQU   *
+K9       EQU   *
          LD    0,3032(,10)
          LR    0,15
          LR    15,0
@@ -114,16 +115,17 @@ K8       EQU   *
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-K9       EQU   *
+K10      EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-K10      EQU   *
+K11      EQU   *
          LD    0,440(,13)
          LD    2,=X'40E6666666666666'
          SDR   0,2
+K12      EQU   *
          STD   0,440(,13)
          LD    0,440(,13)
          STD   0,80(,13)
@@ -131,7 +133,7 @@ K10      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@TRUNC)
          BALR  14,15
-K11      EQU   *
+K13      EQU   *
          LD    0,3032(,10)
          LR    0,15
          LR    15,0
@@ -144,17 +146,17 @@ K11      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@WRI)
          BALR  14,15
-K12      EQU   *
+K14      EQU   *
          LA    15,344(,13)
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@WLN)
          BALR  14,15
-K13      EQU   *
+K15      EQU   *
          LA    1,80(,13)
          L     15,=V(P7@DONE)
          BALR  14,15
-K14      EQU   *
+K16      EQU   *
          L     13,4(,13)
          LM    14,12,12(13)
          SLR   15,15
@@ -164,9 +166,9 @@ Q1       EQU   2968
 R1       EQU   *
          DROP  12,11
 PASLINE  CSECT
-         DC    A(K4),F'4',A(K5),F'9',A(K6),F'9',A(K7),F'9',A(K8),F'10'
-         DC    A(K9),F'10',A(K10),F'10',A(K11),F'12',A(K12),F'12'
-         DC    A(K13),F'12',A(K14),F'13'
+         DC    A(K4),F'4',A(K5),F'8',A(K6),F'9',A(K7),F'9',A(K8),F'9'
+         DC    A(K9),F'10',A(K10),F'10',A(K11),F'10',A(K12),F'11'
+         DC    A(K13),F'12',A(K14),F'12',A(K15),F'12',A(K16),F'13'
          DC    A(0)
 PASDATA  CSECT
 PASRTAB  DC    F'1'

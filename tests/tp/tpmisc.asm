@@ -49,7 +49,7 @@ P4       DS    0H
          BC    13,L9
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(15)
+         DC    AL1(5),AL3(14)
 L9       DS    0H
          LR    1,14
          A     1,=F'32768'
@@ -57,7 +57,7 @@ L9       DS    0H
          BC    13,L10
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(15)
+         DC    AL1(5),AL3(14)
 L10      DS    0H
          STH   15,2964(,10)
 L8       DS    0H
@@ -159,7 +159,7 @@ K19      EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K20      EQU   *
-         LA    15,24
+         LA    15,23
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
@@ -420,7 +420,7 @@ K45      EQU   *
          BC    13,L48
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(30)
+         DC    AL1(5),AL3(29)
 L48      DS    0H
          LR    1,14
          A     1,=F'32768'
@@ -428,7 +428,7 @@ L48      DS    0H
          BC    13,L49
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(30)
+         DC    AL1(5),AL3(29)
 L49      DS    0H
          STH   15,944(,13)
 L47      DS    0H
@@ -491,7 +491,7 @@ K61      EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K62      EQU   *
-         LA    15,33
+         LA    15,32
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
@@ -541,7 +541,7 @@ K67      EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K68      EQU   *
-         LA    15,35
+         LA    15,34
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)
@@ -1118,7 +1118,7 @@ K136     EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K137     EQU   *
-         LA    15,50
+         LA    15,49
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

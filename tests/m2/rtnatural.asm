@@ -66,7 +66,7 @@ L8       DS    0H
          BC    2,L9
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(2),AL3(14)
+         DC    AL1(2),AL3(13)
 L9       DS    0H
          LR    0,4
          SRDA  0,32
@@ -79,13 +79,13 @@ L9       DS    0H
          BC    14,L10
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(19),AL3(14)
+         DC    AL1(19),AL3(13)
 L10      DS    0H
          CL    3,=F'2147483647'
          BC    13,L11
          L     15,152(,13)
          BALR  14,15
-         DC    AL1(5),AL3(14)
+         DC    AL1(5),AL3(13)
 L11      DS    0H
          ST    3,0(,2)
          LA    9,3072(,10)

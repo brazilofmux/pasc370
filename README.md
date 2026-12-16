@@ -17,11 +17,11 @@ run-time are new here.
 finds an end point and use starts finding the bugs, the code is alpha.
 Programs that break it are welcome as issues.
 
-As of 2026-12-13 (TK5 Update 6):
+As of 2026-12-15 (TK5 Update 6):
 
 - **It compiles itself on MVS.**  `PASC370`, built by its host build,
-  compiles its own 13,300 lines on MVS 3.8j, read from cards, and
-  writes the host's 137,893 lines of assembler byte for byte
+  compiles its own 13,600 lines on MVS 3.8j, read from cards, and
+  writes the host's 140,737 lines of assembler byte for byte
   (`bench/selfhost.sh`).  Built on MVS by PASCLG (PASC370, IFOX00,
   IEWL), it does the same (`bench/selfhost-mvs.sh`).
 - **ISO 7185, held to the PAT** (Pascal-P5's acceptance test): P5's
@@ -33,10 +33,11 @@ As of 2026-12-13 (TK5 Update 6):
   units, objects, strings, PChar, the Dos, Strings, Printer and
   Objects units, held to TP's own output; through p7, to SWAG's
   programs, 207 of which print exactly what TP prints.
-- **211 test programs** pass on MVS (`tests/run-tests.sh`), and 207 of
+- **235 test programs** pass on MVS (`tests/run-tests.sh`), and 229 of
   them again when compiled, assembled and linked on the guest through
-  PASCLG (`CLG=1 tests/run-tests.sh`); the other four need FORTRAN or
-  COBOL compiled on the host, or scratch DDs.
+  PASCLG (`CLG=1 tests/run-tests.sh`); of the other six, four need
+  FORTRAN or COBOL compiled on the host, or scratch DDs, and two hold
+  tabs, which the card reader makes blanks.
 - **Against Stanford Pascal** on the same system it is faster on a
   sieve, a record sort and a real loop, and level on recursion
   (`bench/results-2026-11-30.txt`).

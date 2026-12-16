@@ -720,7 +720,7 @@ K92      EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K93      EQU   *
-         LA    15,31
+         LA    15,30
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

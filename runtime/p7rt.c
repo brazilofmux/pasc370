@@ -141,6 +141,7 @@ static int p7_argc;
 static char **p7_argv;
 static int fill(p7file *f);
 static void tunname(p7file *f);
+static void tunrange(const char *lo, const char *hi);
 
 /* Turbo's file records (p7 S5).  In Turbo mode a file variable begins
    with TP's record, TextRec's layout (a FileRec is its first 128
@@ -390,7 +391,7 @@ static void forget(p7file *f)
         }
 }
 
-void p7_fcls(p7file *f)
+static void closefile(p7file *f)
 {
     if (tpdrv(f) && f->mode != 0)
         drvclose(f);
@@ -406,10 +407,37 @@ void p7_fcls(p7file *f)
     memset(f, 0, HDR);
 }
 
-void p7_finit(p7file *f)
+/* the storage from lo up to hi is about to be something else: the files
+   in it closed, and their names given back */
+static void closerange(const char *lo, const char *hi)
 {
-    tunname(f);
-    memset(f, 0, HDR);
+    int i;
+    for (i = 0; i < nopen;)
+        if ((const char *)open_files[i] >= lo &&
+            (const char *)open_files[i] < hi)
+            closefile(open_files[i]);   /* the last one is at i now */
+        else
+            i++;
+    tunrange(lo, hi);
+}
+
+/* a local variable of n bytes, a file or with files in it, made and
+   gone */
+void p7_finit(char *v, int n)
+{
+    memset(v, 0, (size_t)n);
+}
+
+void p7_fcls(char *v, int n)
+{
+    closerange(v, v + n);
+}
+
+/* a goto out of a routine, to where the stack pointer is sp: the files
+   in the frames between (from the R9 this call saved) are gone */
+void p7_fgoto(char *sp)
+{
+    closerange((char *)p7_csave[56 / 4], sp);
 }
 
 /* an abend the program did not catch (out of time, cancelled, a
@@ -454,7 +482,7 @@ void p7_done(void)
         exitprocs();
     estae(ESTAE_DELETE, 0, 0);
     while (nopen > 0)
-        p7_fcls(open_files[0]);
+        closefile(open_files[0]);
     if (p7_out)
         lout(p7_out, 0);
     fflush(stdout);
@@ -1311,7 +1339,7 @@ void p7_err(int code, int line)
         "error",
         "no case constant matches the selector",
         "mod by a divisor that is not positive",
-        "div by zero",
+        "division by zero",
         "index out of range",
         "value out of range",
         "nil pointer dereferenced",
@@ -1376,6 +1404,17 @@ void p7_pint(int code, char *inst, unsigned *regs)
         "floating-point divide"
     };
     int i;
+    /* a real too large for the machine, in compiled code (whose R13 is
+       CSAVE): the error, at the line PASLINE has for where the program
+       would have gone on (every operation is an RR one, of 2 bytes),
+       with the registers as a call into C would have left them */
+    if (code == 12 && p7_csave && (regs[13] & 0xFFFFFF) == (unsigned)p7_csave) {
+        p7_csave[12 / 4] = (int)(inst + 2);
+        p7_csave[56 / 4] = (int)regs[9];
+        p7_csave[60 / 4] = (int)regs[10];
+        p7_csave[68 / 4] = (int)regs[12];
+        p7_err(26, 0);
+    }
     if (p7_out)
         lout(p7_out, 0);
     fflush(stdout);
@@ -1469,6 +1508,15 @@ void *p7_new(int n)
     return heap_user(n);
 }
 
+/* new of a type with files in it: none of them open */
+void *p7_newz(int n)
+{
+    void *p = heap_user(n);
+    if (p)
+        memset(p, 0, (size_t)n);
+    return p;
+}
+
 /* the run-time's own buffers (a text line, a temporary file) live on
    the same heap, not libc370's: its share of the region is small */
 static void hfree(void *p)
@@ -1499,6 +1547,9 @@ void p7_disp(void *p, int line)
 {
     if (!p)
         p7_err(7, line);
+    /* the files in it closed first: the word before a block is its
+       size and the header's */
+    closerange(p, (char *)p + ((unsigned *)p)[-2] - 8);
     hfree(p);
 }
 
@@ -1532,6 +1583,7 @@ void p7_rels(void **p, int n)
     (void)n;
     if (m < heap_lo || m > heap_hp)
         return;
+    closerange(m, heap_hp);
     for (k = 0; k <= NCLASS; k++)
         for (pp = &freel[k]; *pp; )
             if ((char *)*pp >= m)
@@ -1692,6 +1744,14 @@ double p7_atan(double x)
     return atan(x);
 }
 
+/* e to the 174.673 is the last this machine holds */
+double p7_exp(double x)
+{
+    if (x > 174.67308)
+        p7_err(26, 0);
+    return exp(x);
+}
+
 int p7_trunc(double x)
 {
     /* trunc(-2147483648.9) is -2147483648 */
@@ -1709,6 +1769,15 @@ int p7_trunc(double x)
    HERC01.OUT.TXT); quoted, as it stands; 'DD:name', the DD; '', the
    console.  The names live here, by file, not in the file variable. */
 static struct { p7file *f; char *name; } tnames[256];
+
+static void tunrange(const char *lo, const char *hi)
+{
+    int k;
+    for (k = 0; k < 256; k++)
+        if (tnames[k].f && (const char *)tnames[k].f >= lo &&
+            (const char *)tnames[k].f < hi)
+            tunname(tnames[k].f);
+}
 
 static char *tname(p7file *f)
 {

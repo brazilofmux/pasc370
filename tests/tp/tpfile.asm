@@ -2764,7 +2764,7 @@ K367     EQU   *
          L     15,=V(P7@TEND)
          BALR  14,15
 K368     EQU   *
-         LA    15,62
+         LA    15,61
          ST    15,80(,13)
          LA    1,80(,13)
          L     15,=V(P7@IOCHK)

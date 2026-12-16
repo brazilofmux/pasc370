@@ -356,7 +356,7 @@ end;
 procedure gcallrt(o: opname);
 begin
    if o <> 'p7_err  ' then begin
-      loadimm(2, symline);
+      loadimm(2, prevline);
       wop('lui     ');
       writeln(obj, ' r1, %hi(p7_line)');
       wop('stw     ');
@@ -651,11 +651,13 @@ end;
 
 { ---------------------------------------------------------- operators }
 
-{ a run-time error: code, at the current source line }
+{ a run-time error: code, at the line of the last symbol taken in
+  (prevline; symline is already the next one's, which may be on the
+  line after the statement) }
 procedure grterror(code: integer);
 begin
    loadimm(3, code);
-   loadimm(4, symline);
+   loadimm(4, prevline);
    gcallrt('p7_err  ')
 end;
 
@@ -788,7 +790,17 @@ begin
          emitb('bne     ', y.r, 0, lab);
          grterror(3);
          glabel(lab);
-         emitr('div     ', x.r, x.r, y.r)
+         if turbo and not qcheck then
+            emitr('div     ', x.r, x.r, y.r)
+         else begin
+            { the one quotient too large, by -1: dividend, divisor and
+              what the machine gives all negative }
+            emitr('div     ', 1, x.r, y.r);
+            emitr('and     ', 2, x.r, y.r);
+            emitr('and     ', 2, 2, 1);
+            emitr('add     ', x.r, 1, 0);
+            govfneg
+         end
       end else if (op = smod) and turbo then begin
          { Turbo: the remainder, the dividend's sign }
          lab := gnewlabel;
@@ -974,7 +986,7 @@ begin
    gload(x);
    emitr('add     ', 3, x.r, 0);
    freereg(x.r);
-   loadimm(4, symline);
+   loadimm(4, prevline);
    gcallrt('p7_runer')
 end;
 
@@ -1049,7 +1061,7 @@ procedure gsetelem(o: opname; var s, e: item);
 begin
    gaddrto(3, s);
    emitr('add     ', 4, e.r, 0);
-   loadimm(5, symline);
+   loadimm(5, prevline);
    gcallrt(o);
    freereg(e.r);
    gfree(s)
@@ -1131,10 +1143,24 @@ begin
    freereg(x.r)
 end;
 
+{ r := -r; the one integer with no negative of its own is an overflow,
+  and the only one whose sign -r and r share }
+procedure gnegr(r: integer);
+begin
+   if turbo and not qcheck then
+      emitr('sub     ', r, 0, r)
+   else begin
+      emitr('sub     ', 1, 0, r);
+      emitr('and     ', 2, 1, r);
+      emitr('add     ', r, 1, 0);
+      govfneg
+   end
+end;
+
 procedure gneg(var x: item);
 begin
    gload(x);
-   emitr('sub     ', x.r, 0, x.r)
+   gnegr(x.r)
 end;
 
 procedure gnot(var x: item);
@@ -1150,7 +1176,7 @@ begin
    gload(x);
    lab := gnewlabel;
    emitb('bge     ', x.r, 0, lab);
-   emitr('sub     ', x.r, 0, x.r);
+   gnegr(x.r);
    glabel(lab)
 end;
 
@@ -1741,7 +1767,7 @@ end;
 { $I+: after an I/O operation, its error ends the program }
 procedure giochk;
 begin
-   loadimm(3, symline);
+   loadimm(3, prevline);
    gcallrt('p7_iochk')
 end;
 
@@ -2097,7 +2123,7 @@ end;
 procedure gstrrt(o: opname; var s: item);
 begin
    gaddrto(3, s);
-   loadimm(4, symline);
+   loadimm(4, prevline);
    gcallrt(o);
    gfree(s)
 end;
@@ -2199,11 +2225,15 @@ end;
 { real constant i's value, on the host }
 function decreal(i: integer): real;
 var
-   f, v: real;
+   f, v, p16: real;
    e, k: integer;
 begin
-   f := ((reals[i].c3 mod 16) * 65536.0 + reals[i].c2) * 4294967296.0 +
-        reals[i].c1 * 65536.0 + reals[i].c0;
+   { the power of two in a variable: FPC works an integer and a real
+     constant in single precision }
+   p16 := 65536;
+   f := (reals[i].c3 mod 16) * p16 + reals[i].c2;
+   f := f * p16 + reals[i].c1;
+   f := f * p16 + reals[i].c0;
    e := (reals[i].c3 mod 32768) div 16;
    if e = 0 then begin
       v := f;
@@ -2223,19 +2253,55 @@ end;
   worked on the host, whose doubles are the machine's }
 function gcrealop(op: symbol; a, b: integer): integer;
 var
-   x, y, z: real;
+   x, y, z, big: real;
 begin
    x := decreal(a);
    y := decreal(b);
    z := 0;
+   { what would not fit is refused, and not worked here: the machine
+     p7 runs on may stop at it }
+   big := 1.79769313486231e308;
+   if (op = splus) or (op = sminus) then begin
+      if abs(x) > big - abs(y) then
+         if ((x < 0) = (y < 0)) = (op = splus) then overflow
+   end else if op = sstar then begin
+      if abs(x) > 1 then
+         if abs(y) > big / abs(x) then overflow
+   end else if abs(y) < 1 then
+      if abs(x) > big * abs(y) then overflow;
    if op = splus then z := x + y
    else if op = sminus then z := x - y
    else if op = sstar then z := x * y
    else begin
-      if y = 0 then error(45);
+      if y = 0 then begin
+         symline := prevline;
+         error(44)
+      end;
       z := x / y
    end;
    gcrealop := encreal(abs(z), z < 0)
+end;
+
+{ Turbo's constant trunc (rnd false) or round of real constant i }
+function gcrealtoint(i: integer; rnd: boolean): integer;
+var
+   x: real;
+begin
+   x := decreal(i);
+   if rnd then
+      if x < 0 then x := x - 0.5 else x := x + 0.5;
+   if (x >= 2147483648.0) or (x <= -2147483649.0) then overflow;
+   gcrealtoint := trunc(x)
+end;
+
+{ real constant i without its sign }
+function gcrealabs(i: integer): integer;
+begin
+   if reals[i].c3 >= 32768 then
+      gcrealabs := newreal(reals[i].c0, reals[i].c1, reals[i].c2,
+                           reals[i].c3 - 32768)
+   else
+      gcrealabs := i
 end;
 
 { the real literal realdig[1..realnd] times ten to e10, negated if neg:
@@ -2837,13 +2903,13 @@ begin
    x.pk := false
 end;
 
-{ new(x), n bytes }
-procedure gnew(var x: item; n: integer);
+{ new(x), n bytes; files: there are files among them }
+procedure gnew(var x: item; n: integer; files: boolean);
 var
    y: item;
 begin
    loadimm(3, n);
-   gcallrt('p7_new  ');
+   if files then gcallrt('p7_newz ') else gcallrt('p7_new  ');
    y.mode := mreg;
    y.typ := x.typ;
    y.r := getreg;
@@ -2852,12 +2918,16 @@ begin
    gstore(x, y)
 end;
 
-procedure gdispose(var x: item);
+procedure gdispose(var x: item; n: integer; files: boolean);
 begin
    gload(x);
    emitr('add     ', 3, x.r, 0);
-   loadimm(4, symline);
-   gcallrt('p7_disp ');
+   loadimm(4, prevline);
+   if files then begin
+      loadimm(5, n);
+      gcallrt('p7_dspf ')
+   end else
+      gcallrt('p7_disp ');
    freereg(x.r)
 end;
 
@@ -2941,7 +3011,7 @@ procedure gsetadd(var t, e: item);
 begin
    gaddrto(3, t);
    emitr('add     ', 4, e.r, 0);
-   loadimm(5, symline);
+   loadimm(5, prevline);
    gcallrt('p7_sadd ');
    freereg(e.r)
 end;
@@ -2952,7 +3022,7 @@ begin
    gaddrto(3, t);
    emitr('add     ', 4, a.r, 0);
    emitr('add     ', 5, b.r, 0);
-   loadimm(6, symline);
+   loadimm(6, prevline);
    gcallrt('p7_srng ');
    freereg(b.r);
    freereg(a.r)
@@ -3131,6 +3201,21 @@ begin
    end
 end;
 
+{ a run-time error when the real in pair p is an infinity or no number:
+  the arithmetic does not stop by itself, so each operation that can
+  overflow is followed by this }
+procedure gfinite(p: integer);
+var
+   lab: integer;
+begin
+   emiti('slli    ', 1, p + 1, 1);
+   loadimm(2, -2097152);          { X'FFE00000', the exponent's bits }
+   lab := gnewlabel;
+   emitb('bltu    ', 1, 2, lab);
+   grterror(26);
+   glabel(lab)
+end;
+
 { x := x op y, reals (or an integer with a real, or / on integers) }
 procedure grealop(op: symbol; var x, y: item);
 var
@@ -3145,9 +3230,9 @@ begin
       if op = sminus then o := 'fsub.d  '
       else if op = sstar then o := 'fmul.d  '
       else if op = sslash then o := 'fdiv.d  ';
-      if turbo and (op = sslash) then begin
-         { Turbo: a real divided by zero is run-time error 200, not an
-           infinity: the divisor's bits but its sign all zero }
+      if op = sslash then begin
+         { divided by zero (ISO D.44; Turbo's run-time error 200): the
+           divisor's bits but its sign all zero }
          lab := gnewlabel;
          emiti('slli    ', 1, py + 1, 1);
          emitr('or      ', 1, 1, py);
@@ -3156,6 +3241,7 @@ begin
          glabel(lab)
       end;
       emitr(o, px, px, py);
+      gfinite(px);
       gsettle(base, x, true, px)
    end else begin
       if op = seql then emitr('feq.d   ', 1, px, py)
@@ -3191,7 +3277,10 @@ procedure grealfn(code: integer; var x: item);
 begin
    gload(x);
    if code = 1 then emitr('fabs.d  ', x.r, x.r, 0)
-   else if code = 2 then emitr('fmul.d  ', x.r, x.r, x.r)
+   else if code = 2 then begin
+      emitr('fmul.d  ', x.r, x.r, x.r);
+      gfinite(x.r)
+   end
    else emitr('fsqrt.d ', x.r, x.r, 0)
 end;
 
@@ -3217,7 +3306,8 @@ begin
    emitr('add     ', 3, x.r, 0);
    emitr('add     ', 4, x.r + 1, 0);
    gcallrt(o);
-   gsettle(base, x, r, 1)
+   gsettle(base, x, r, 1);
+   if o = 'exp     ' then gfinite(x.r)
 end;
 
 { write(f, x: w: d), x a real pair, w and d loaded above it }
@@ -3319,11 +3409,12 @@ begin
    for i := 1 to n do freereg(rfirst + rh - 1)
 end;
 
-{ the file variable at frame offset adr: o (p7_finit or p7_fclose) }
-procedure glocalfile(o: opname; adr: integer);
+{ the variable of n bytes at frame offset adr, a file or with files in
+  it: o (p7_finit or p7_fcls) }
+procedure glocalfile(o: opname; adr, n: integer);
 begin
-   if turbo then adr := adr + tprec;
    addimm(3, 30, adr);
+   loadimm(4, n);
    gcallrt(o)
 end;
 
@@ -3357,6 +3448,17 @@ procedure gnonlocal(lab, tlev, low, dyn: integer);
 var
    k: integer;
 begin
+   { the files of the routines left are closed while the stack still
+     holds them: r3, the stack pointer there will be }
+   emitld('ldw     ', 1, 30, offsl);
+   for k := 1 to level - tlev - 1 do emitld('ldw     ', 1, 1, offsl);
+   if tlev = 0 then
+      emiti('addi    ', 3, 1, -80)
+   else if dyn <> 0 then
+      memop(true, 'ldw     ', 3, 1, dyn)
+   else
+      addimm(3, 1, -((-low + 7) div 8 * 8));
+   gcallrt('p7_fgoto');
    emitld('ldw     ', 1, 30, offsl);
    for k := 1 to level - tlev - 1 do emitld('ldw     ', 1, 1, offsl);
    emitr('add     ', 30, 1, 0);
@@ -3692,10 +3794,10 @@ begin
 end;
 
 { x := a new block of n bytes, its address in a register }
-procedure gnewptr(var x: item; n: integer);
+procedure gnewptr(var x: item; n: integer; files: boolean);
 begin
    loadimm(3, n);
-   gcallrt('p7_new  ');
+   if files then gcallrt('p7_newz ') else gcallrt('p7_new  ');
    x.r := getreg;
    emitr('add     ', x.r, 1, 0);
    x.mode := mreg;
@@ -3706,7 +3808,7 @@ end;
 procedure gdisptemp(var ts: item);
 begin
    emitld('ldw     ', 3, 29, depth - ts.adr);
-   loadimm(4, symline);
+   loadimm(4, prevline);
    gcallrt('p7_disp ')
 end;
 
@@ -3823,7 +3925,7 @@ begin
       gaddrto(3, y);
       loadimm(4, lo);
       loadimm(5, hi);
-      loadimm(6, symline);
+      loadimm(6, prevline);
       gcallrt('p7_schk ')
    end
 end;

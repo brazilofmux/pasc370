@@ -28,6 +28,7 @@ var
                                with $L+) }
    lineno: integer;          { the line ch is on }
    sy: symbol;               { the current symbol }
+   instring: boolean;        { the scanner is inside a string }
    symline: integer;         { the line it started on }
    prevline: integer;        { the line the symbol before it started
                                on }
@@ -73,6 +74,8 @@ var
    { program parameters other than input and output: name, and the label
      of the file variable they name }
    ppname, pplen, pplab: array [1..ppmax] of integer;
+   ppdecl: array [1..ppmax] of boolean;   { a variable now }
+   stdtop: integer;          { the last standard identifier }
    pptop: integer;
    reals: array [1..realmax] of realrec;
    realtop: integer;
