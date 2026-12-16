@@ -70,7 +70,9 @@ the other; if `e1` is past `e2`, `s` never runs.  `v` is a variable of
 the block, of an ordinal type, and nothing in the loop may assign to
 it: that is checked when the program is compiled (section 1.4).
 After the loop its value is undefined (ISO 6.8.3.9): a program must
-not use it.
+not use it.  Turbo mode, as TP, assigns both bounds to `v` before the
+loop: a constant that does not fit `v` is refused, and another is cut
+to its width, or an error under `{$R+}`.
 
 The values a `for` over characters takes are every code between its
 bounds, so in EBCDIC `'h' to 'j'` is not three characters but ten:

@@ -2383,7 +2383,8 @@ begin
    rx('ST      ', 0, bias + offsl, 0, 10);
    gbases('P', lab);
    gsetsp(lab, curlow, 0);
-   rx('CL      ', 9, climit, 0, 13);
+   { signed: a frame larger than the storage below it takes R9 past 0 }
+   rx('C       ', 9, climit, 0, 13);
    nobrk := true;
    wop('BC      ');
    writeln(cod, '10,*+14');
@@ -2966,6 +2967,8 @@ begin
    rf('A       ', 15, 7);
    rf('N       ', 15, -8);
    rr('SR      ', 9, 15);
+   rx('C       ', 9, climit, 0, 13);
+   gerrunless(10, 25);
    rr('LR      ', 14, 9);
    frx('L       ', 0, slot);
    rr('LR      ', 15, n.r);

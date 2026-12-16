@@ -5,10 +5,21 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
-## Unreleased
+## 2026-12-15
 
-Defects the slow-32 session found while writing p7's own manual, all
-of them in v2026.12.13 too.  The front end at p7 95dbd4b3.
+This replaces 2026-12-13, in which a correct program could go wrong:
+files inside arrays, records and `new` variables were not set up, and
+two ways of running out of stack were not found.  Errors at the end of
+a line named the next one.  Most of it was found writing the manual of
+p7, the front end's other compiler.  PASC370 is alpha.
+
+Some programs that compiled are now refused, as the standard or TP 5.5
+refuses them: a program parameter never declared; in Turbo mode, a
+`for` bound that does not fit its variable, a repeated heading that
+differs, and an assignment to a `const` parameter.
+
+Built with mvslovers' cc370 at c562900 (1.6.4-dev) and libc370 2.29.2.
+The front end at p7 c7c1877d.
 
 - Files inside other variables: a local array or record with a file in
   it, and one made by `new`, starts with its files closed, where it
@@ -36,6 +47,16 @@ of them in v2026.12.13 too.  The front end at p7 95dbd4b3.
   its own; `1to`, `1.e3`, `#256`, repeated variant labels, and a
   constant `succ` or `pred` past its type are taken, as TP 5.5 does.
 - "div by zero" is now "division by zero".
+- A stack overflow is found when one routine's variables are larger than
+  all the storage left, and when a conformant array passed by value is
+  copied: the program went on, and stored outside its stack.
+- A `case` with no label for the value names the line of the `case`, not
+  of its last label.
+- Turbo: the bounds of a `for` are assigned to its variable first, as TP
+  does, so `for b := 1 to i` ends when `i` does not fit `b` (it ran for
+  ever), and a constant that does not fit is refused.  A heading written
+  again at a routine's body must be the one before (TP's error 131), and
+  a `const` parameter stays one there.
 
 ## 2026-12-13
 

@@ -3173,6 +3173,31 @@ begin
    grelease(m)
 end;
 
+{ a bound of a for statement whose variable has type t: Turbo's is
+  assigned to it, so range-checked or cut to its width; ISO checks it
+  only if the loop runs (gforbegin) }
+procedure forbound(t: integer; var x: item);
+var
+   m: integer;
+begin
+   if turbo then begin
+      m := gtempmark;
+      expression(x);
+      if not isordinal(x.typ) then error(43);
+      if not compatible(x.typ, t) then error(29);
+      loadas(t, x);
+      if (typs[t].form = fsubr) and (x.mode <> mconst) then
+         if (typs[x.typ].form <> fsubr) or
+            (typs[x.typ].lo < typs[t].lo) or
+            (typs[x.typ].hi > typs[t].hi) then gnorm(x, t);
+      gload(x);
+      grelease(m)
+   end else begin
+      ordinal(x);
+      if not compatible(x.typ, t) then error(29)
+   end
+end;
+
 { --------------------------------------------------------- statements }
 
 { x := y }
@@ -4191,7 +4216,7 @@ end;
 procedure statement;
 var
    s, l, ltop, lend, lhit, lnext, labpc, first, t, v, w, i, mark, nwith,
-   regs: integer;
+   regs, caseline: integer;
    x, y, a, b: item;
    up, done, more, pseudo, other, found: boolean;
 begin
@@ -4380,17 +4405,15 @@ begin
       designator(s, x);
       threaten;
       expect(sbecomes, 15);
-      ordinal(a);
-      if not compatible(a.typ, x.typ) then error(29);
+      forbound(x.typ, a);
       up := sy = sto;
       if not up and (sy <> sdownto) then error(21);
       getsym;
-      ordinal(b);
-      if not compatible(b.typ, x.typ) then error(29);
+      forbound(x.typ, b);
       expect(sdo, 20);
       lend := gnewlabel;
       ltop := gnewlabel;
-      if typs[x.typ].form = fsubr then
+      if (typs[x.typ].form = fsubr) and not turbo then
          gforbegin(x, a, b, up, lend, true, typs[x.typ].lo,
                    typs[x.typ].hi)
       else
@@ -4410,6 +4433,7 @@ begin
    end else if sy = scase then begin
       getsym;
       ordinal(x);
+      caseline := prevline;
       expect(sof, 22);
       lend := gnewlabel;
       first := casetop + 1;
@@ -4472,8 +4496,13 @@ begin
             statement
          end;
          closeseq
-      end else if not turbo then
-         gcaseerror;              { Turbo: no match does nothing }
+      end else if not turbo then begin { Turbo: it does nothing }
+         { the error is the selector's, not the last constant's }
+         l := prevline;
+         prevline := caseline;
+         gcaseerror;
+         prevline := l
+      end;
       glabel(lend);
       expect(send, 23);
       freereg(x.r);
@@ -4917,6 +4946,7 @@ begin
    else n := enter(cvar);
    syms[n].typ := pars[p].typ;
    syms[n].isvarpar := pars[p].isvar or typs[pars[p].typ].cf;
+   syms[n].isconstpar := pars[p].isconst;
    syms[n].isparam := true;
    syms[n].adr := pars[p].slot;
    pars[p].sym := n;
@@ -5148,6 +5178,46 @@ begin
       end
 end;
 
+{ Turbo: the heading of routine s, written again in full at its body,
+  must be the one before: the same names, kinds and types.  It is read
+  in a scope of its own and dropped }
+procedure samehead(s: integer; isfunc: boolean);
+var
+   par, npar, nw, typ, top, pooltp, i, k, a, b: integer;
+   same: boolean;
+begin
+   par := syms[s].par;
+   npar := syms[s].npar;
+   nw := syms[s].nw;
+   typ := syms[s].typ;
+   top := partop;
+   pooltp := parpooltop;
+   openscope;
+   selftyp := syms[s].objt;
+   formals(s, isfunc);
+   closescope;
+   same := congruent(par, npar, syms[s].par, syms[s].npar);
+   if isfunc and (syms[s].typ <> typ) then same := false;
+   for i := 0 to npar - 1 do
+      if same then begin
+         a := par + i;
+         b := syms[s].par + i;
+         if pars[a].len <> pars[b].len then same := false
+         else
+            for k := 0 to pars[a].len - 1 do
+               if parpool[pars[a].name + k] <>
+                  parpool[pars[b].name + k] then same := false;
+         if pars[a].isconst <> pars[b].isconst then same := false
+      end;
+   if not same then error(127);
+   syms[s].par := par;
+   syms[s].npar := npar;
+   syms[s].nw := nw;
+   syms[s].typ := typ;
+   partop := top;
+   parpooltop := pooltp
+end;
+
 procedure procdecl(isfunc: boolean);
 var
    s, i, f: integer;
@@ -5185,16 +5255,7 @@ begin
    getsym;
    openscope;
    level := level + 1;
-   if body and turbo then begin
-      { Turbo: a routine's heading may be written again in full }
-      i := 0;
-      while (sy <> ssemicolon) or (i > 0) do begin
-         if sy = slparen then i := i + 1;
-         if sy = srparen then i := i - 1;
-         if sy = seof then error(1);
-         getsym
-      end
-   end;
+   if body and turbo and (sy <> ssemicolon) then samehead(s, isfunc);
    if body then begin
       if (sy = slparen) or (sy = scolon) then error(55);
       for i := 0 to syms[s].npar - 1 do reenter(syms[s].par + i);

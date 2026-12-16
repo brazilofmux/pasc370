@@ -166,5 +166,7 @@ end.
 10 3
 ```
 
-A Turbo function may also return a string.
+A heading may be written again in full at the body, after `forward`
+or in a unit's implementation, and must then be the same as before,
+parameter names included.  A Turbo function may also return a string.
 `exit` leaves a procedure or function at once.
