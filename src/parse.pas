@@ -610,7 +610,7 @@ begin
             if (v < lo) or (v > hi) then error(53);
             for k := first to casetop do
                if (casev[k] = v) and not turbo then error(92);
-            if casetop = casemax then error(57);
+            if casetop = casemax then error(133);
             casetop := casetop + 1;
             casev[casetop] := v;
             done := sy <> scomma;
@@ -714,6 +714,8 @@ end;
 
 { ------------------------------------------------- Turbo's objects }
 
+function congruent(a, na, b, nb: integer): boolean; forward;
+
 { the next entry of object type t's list (after last): name in idbuf }
 procedure objentry(t: integer; var last: integer);
 begin
@@ -770,6 +772,7 @@ begin
    expect(ssemicolon, 12);
    v := isdirective('virtual  ');
    if v then begin
+      if kind = sctor then error(130);
       getsym;
       expect(ssemicolon, 12)
    end;
@@ -788,7 +791,18 @@ begin
    if f <> 0 then begin
       { an inherited one: overridden }
       if flds[f].meth = 0 then error(69);
-      if (flds[f].virt > 0) and not v then error(118);
+      if flds[f].virt > 0 then begin
+         if not v then error(118);
+         { a virtual method's heading is the inherited one's, but for
+           Self and the parameters' names }
+         k := flds[f].meth;
+         if (syms[k].cls <> syms[s].cls) or
+            (syms[k].val <> syms[s].val) or
+            (syms[k].typ <> syms[s].typ) then error(127);
+         if not congruent(syms[k].par + 1, syms[k].npar - 1,
+                          syms[s].par + 1, syms[s].npar - 1) then
+            error(127)
+      end;
       flds[f].meth := s;
       flds[f].owner := t;
       flds[f].typ := syms[s].typ
@@ -888,7 +902,7 @@ begin
          flds[f].hidden := priv and ininterface and not ownunit;
          off := off + room(typs[ty].size)
       end;
-      expect(ssemicolon, 12)
+      if sy <> send then expect(ssemicolon, 12)
    end else if sy in [sprocedure, sfunction, sctor, sdtor] then begin
       f := fldtop;
       methodhead(t, off, last);
@@ -1456,9 +1470,10 @@ begin
       end else begin
          getsym;
          t := typs[x.typ].base;
-         if isfile(x.typ) then
+         if isfile(x.typ) then begin
+            if turbo then error(132);
             gfilebuf(x)
-         else begin
+         end else begin
             if typs[x.typ].form <> fpointer then error(68);
             gderefptr(x)
          end;
@@ -1882,6 +1897,18 @@ begin
    end
 end;
 
+{ Turbo: an integer x, not a constant, as a set's element: its low byte,
+  with $R+ an error if there is more }
+procedure setelem(var x: item);
+begin
+   if turbo then
+      if (host(x.typ) = tint) and (x.mode <> mconst) then begin
+         gload(x);
+         gcheck(x, 0, 255);
+         gnorm(x, tbyte)
+      end
+end;
+
 { ready x to be an operator's left operand }
 procedure leftop(op: symbol; var x: item);
 begin
@@ -1895,13 +1922,18 @@ begin
    then
       { a Turbo string operand made one now, while it is on top }
       tostr(x)
-   else if op = sin then gload(x)
+   else if op = sin then begin
+      gload(x);
+      setelem(x)
+   end
    else if isscalar(x.typ) and (x.mode <> mconst) then gload(x)
 end;
 
 { a value parameter or assignment's source y, checked against type t and
   loaded; a subrange is checked against its bounds }
 procedure loadas(t: integer; var y: item);
+var
+   lo, hi: integer;
 begin
    if (t <> treal) and (y.typ = treal) then error(29);
    if (t = treal) and (y.typ <> treal) then begin
@@ -1918,18 +1950,31 @@ begin
             (typs[y.typ].hi > typs[t].hi) then
             gcheck(y, typs[t].lo, typs[t].hi)
       end
+   end else if turbo and (y.mode = mreg) and
+               (typs[t].form in [fbool, fenum]) then begin
+      { Turbo: succ and the casts leave it to the assignment }
+      bounds(t, lo, hi);
+      gcheck(y, lo, hi)
    end
 end;
 
 { a set value y going into a variable of set type t: no element may lie
-  outside t's base type }
+  outside t's base type.  Turbo's variable has the bytes its base type
+  needs, and what is in the others is dropped }
 procedure setcheck(t: integer; var y: item);
 var
    lo, hi: integer;
 begin
    bounds(typs[t].base, lo, hi);
    if (lo > 0) or (hi < setmax) then
-      if y.typ <> tempty then gsetcheck(y, lo, hi)
+      if turbo then begin
+         lo := lo div 8 * 8;
+         hi := hi div 8 * 8 + 7;
+         if (lo > 0) or (hi < setmax) then
+            if (y.typ <> tempty) and
+               ((y.typ <> t) or (y.mode = mtemp)) then
+               gsetmask(y, lo, hi)
+      end else if y.typ <> tempty then gsetcheck(y, lo, hi)
 end;
 
 { types a and b are the same, or are equivalent conformant array
@@ -1950,7 +1995,7 @@ end;
 
 { parameter lists a (na of them) and b (nb) are congruent (ISO
   6.6.3.6) }
-function congruent(a, na, b, nb: integer): boolean;
+function congruent;
 var
    i: integer;
    c: boolean;
@@ -2112,8 +2157,8 @@ end;
 
 procedure call;
 var
-   save, mark, n, p, t, v, at: integer;
-   a, rt, vt, st: item;
+   save, mark, n, p, t, v, at, inmem: integer;
+   a, rt, vt, st, mem: item;
    done, str, via, isself: boolean;
 begin
    { a call through a procedural variable: its code address is in a
@@ -2132,6 +2177,7 @@ begin
    if str then gstrresult(rt);
    gspill(save, mark);
    n := 0;
+   inmem := 0;
    if isself then begin
       gselfarg(st);
       n := 1
@@ -2230,7 +2276,11 @@ begin
          end;
          n := n + 1;
          done := sy <> scomma;
-         if not done then getsym
+         if not done then begin
+            getsym;
+            { many arguments: the first of them wait in storage }
+            if gtight then gargstore(mem, inmem, syms[s].nw)
+         end
       until done;
       if sy <> srparen then error(56);
       getsym
@@ -2238,6 +2288,7 @@ begin
    if n <> syms[s].npar then error(35);
    { a string function's result: the temporary's address, last }
    if str then gstrarg(rt);
+   if inmem > 0 then gargstored(mem, inmem);
    if via then
       gcallind(vt, save, mark)
    else if syms[s].isformal then
@@ -2285,6 +2336,7 @@ begin
    if setvmt and (syms[s].val = 1) and (typs[t].vmtoff >= 0) then
       gsetvmt(ts, typs[t].vmtoff, t);
    if (flds[f].virt > 0) and not static then begin
+      gvirtcheck(ts, typs[t].vmtoff);
       gvirt(ts, vt, typs[t].vmtoff, flds[f].virt);
       viatemp := vt;
       callvia := true
@@ -2423,12 +2475,13 @@ begin
       x.typ := withtyp[k];
       selfaddr(x, ts)
    end;
-   methodcall(ts, withtyp[k], f, false, false, x)
+   { a constructor sets the link, but not on a method's own Self }
+   methodcall(ts, withtyp[k], f, false, withself[k] = 0, x)
 end;
 
 procedure stdfunc(code: integer; var x: item);
 var
-   f, n: item;
+   f, n, e: item;
    lo, hi, s, w: integer;
    nm: packed array [1..21] of char;
 begin
@@ -2536,6 +2589,7 @@ begin
       { filepos, filesize }
       expect(slparen, 16);
       filearg(f);
+      if istext(f.typ) then error(131);
       expect(srparen, 17);
       if code = 32 then gfilefn('p7_fpos ', f, x, false)
       else gfilefn('p7_fsize', f, x, false);
@@ -2618,7 +2672,8 @@ begin
       end;
       mkconst(x, tint, typs[w].size);
       expect(srparen, 17)
-   end else if (code = 16) or (code = 17) then begin   { eof, eoln }
+   end else if code in [16, 17, 50, 51] then begin
+      { eof, eoln; Turbo's SeekEof, SeekEoln }
       if sy = slparen then begin
          getsym;
          variable(f);
@@ -2626,11 +2681,14 @@ begin
          expect(srparen, 17)
       end else
          designator(inputsym, f);
-      if code = 16 then gfilepred('p7_eof  ', f, x)
-      else begin
+      if code <> 16 then
          if not istext(f.typ) then error(83);
-         gfilepred('p7_eoln ', f, x)
-      end;
+      if code = 17 then gfilepred('p7_eoln ', f, x)
+      else if code = 50 then gfilepred('p7_seof ', f, x)
+      else if code = 51 then gfilepred('p7_seln ', f, x)
+      else if turbo and istext(f.typ) then
+         gfilepred('p7_teof ', f, x)
+      else gfilepred('p7_eof  ', f, x);
       x.typ := tbool;
       iocheck
    end else begin
@@ -2746,8 +2804,7 @@ begin
          end else if (x.val < 0) or (x.val > 255) then error(53)
       end else begin
          gload(x);
-         gcheck(x, 0, 255);
-         if turbo then gnorm(x, tbyte)
+         if turbo then gnorm(x, tbyte) else gcheck(x, 0, 255)
       end;
       x.typ := tchar
    end else if (code = 6) or (code = 7) then begin  { succ, pred }
@@ -2777,7 +2834,13 @@ begin
             hi := 0
          end else
             bounds(x.typ, lo, hi);
-         if code = 6 then gaddconst(x, 1, x.typ = tint, lo, hi)
+         if turbo and (x.typ <> tint) then begin
+            { no check: an assignment makes it.  A character is a byte }
+            mkconst(e, tint, 13 - 2 * code);
+            gop(splus, x, e);
+            if x.typ = tchar then gnorm(x, tbyte)
+         end else if code = 6 then
+            gaddconst(x, 1, x.typ = tint, lo, hi)
          else gaddconst(x, -1, x.typ = tint, lo, hi);
          if w <> 0 then begin
             gnorm(x, w);
@@ -2808,6 +2871,7 @@ begin
          if eltyp = 0 then eltyp := host(e.typ)
          else if host(e.typ) <> eltyp then error(29);
          if e.mode <> mconst then gload(e);
+         setelem(e);
          if sy = sdotdot then begin
             getsym;
             expression(e2);
@@ -2821,6 +2885,7 @@ begin
                end
             end else begin
                gload(e2);
+               setelem(e2);
                gload(e);
                if not made then begin
                   gsettemp(bits, anybits, t);
@@ -3138,7 +3203,12 @@ procedure expression;
 var
    op: symbol;
    y: item;
+   save, at: integer;
+   tight: boolean;
 begin
+   { few registers left: those in use wait on the stack meanwhile }
+   tight := gtight;
+   if tight then gspill(save, at);
    simpleexpr(x);
    if sy in [seql, sneq, slss, sleq, sgtr, sgeq, sin] then begin
       op := sy;
@@ -3146,7 +3216,8 @@ begin
       leftop(op, x);
       simpleexpr(y);
       binary(op, x, y)
-   end
+   end;
+   if tight then gunspill(x, save, at)
 end;
 
 { a boolean expression, loaded, with its set temporaries released }
@@ -3417,9 +3488,9 @@ end;
 
 procedure stdproc(code: integer);
 var
-   x, y, f, b, s, ts: item;
-   t, v, l: integer;
-   paren, more, text, objnew: boolean;
+   x, y, f, b, s, ts, ps: item;
+   t, v, l, vt: integer;
+   paren, more, text, objnew, far: boolean;
 begin
    if (code = 1) or (code = 2) or (code = 5) or (code = 6) then begin
       if code <= 2 then designator(outputsym, f)
@@ -3543,23 +3614,32 @@ begin
          getsym;
          if code = 3 then begin
             if syms[flds[v].meth].val <> 1 then error(65);
+            { p is given the object once it is built: the constructor
+              and its arguments see p as it was }
+            far := not (x.mode in [mglob, mlocal]);
+            vt := x.typ;
+            if far then begin
+               gaddr(x);
+               gprocsave(x, ps)
+            end;
             gnewptr(y, typs[t].size, hasfile(t));
-            y.typ := x.typ;
+            y.typ := vt;
             gprocsave(y, ts);
-            gtempload(ts, y);
-            y.typ := x.typ;
-            gstore(x, y);
             methodcall(ts, t, v, false, true, b);
             methcalled := false;
-            { Fail: disposed of, and p nil (p a plain variable; through
-              a pointer or an index its address is gone by now) }
-            gnewfail(b, ts, l);
-            if x.mode in [mglob, mlocal] then begin
-               mkconst(y, tnil, 0);
-               gstore(x, y)
+            gnewfail(b, ts, l);      { Fail: disposed of, nil }
+            glabel(l);
+            if far then begin
+               gtempload(ps, x);
+               x.mode := mind;
+               x.adr := 0;
+               x.typ := vt
             end;
-            glabel(l)
+            gtempload(ts, y);
+            y.typ := vt;
+            gstore(x, y)
          end else begin
+            if syms[flds[v].meth].val <> 2 then error(65);
             gload(x);
             gprocsave(x, ts);
             methodcall(ts, t, v, false, false, b);
@@ -3609,7 +3689,16 @@ begin
          if y.mode <> mconst then gload(y)
       end else
          mkconst(y, tint, 1);
-      gincr(x, y, code = 14);
+      v := 1;
+      t := 0;
+      if isordinal(x.typ) then
+         if typs[x.typ].form in [fbool, fenum] then
+            bounds(x.typ, v, t)
+         else if (typs[x.typ].form = fsubr) and
+                 (stdint(typs[x.typ].lo, typs[x.typ].hi) <> x.typ) then
+            bounds(x.typ, v, t);
+      { with $R+ a subrange's or enumeration's new value is checked }
+      gincrc(x, y, code = 14, v, t);
       expect(srparen, 17)
    end else if (code = 19) or (code = 20) then begin  { insert, delete }
       expect(slparen, 16);
@@ -3687,6 +3776,10 @@ begin
       { Turbo's file procedures }
       expect(slparen, 16);
       filearg(f);
+      if (code = 25) or (code = 28) then begin
+         if not istext(f.typ) then error(83)
+      end else if code >= 29 then
+         if istext(f.typ) then error(131);
       if (code = 23) or (code = 27) then begin    { assign, rename }
          expect(scomma, 56);
          expression(s);
@@ -3841,6 +3934,7 @@ begin
       expression(y);
       if not compatible(y.typ, typs[x.typ].base) then error(29);
       gload(y);
+      setelem(y);
       if code = 41 then gsetelem('p7_sadd ', x, y)
       else gsetelem('p7_sdel ', x, y);
       expect(srparen, 17)
@@ -3885,6 +3979,7 @@ begin
       end;
       expect(srparen, 17)
    end else begin                      { reset rewrite get put }
+      if turbo and (code >= 9) then error(132);
       expect(slparen, 16);
       filearg(f);
       if extend and ((code = 7) or (code = 8)) and (sy = scomma)
@@ -4269,7 +4364,10 @@ begin
          { E+: halt, unless the program has a halt of its own }
          getsym;
          haltargs
-      end else begin
+      end else if extend and isdirective('otherwise') and (lookup = 0)
+      then
+         { E+: the empty statement of the case constant before }
+      else begin
          s := declared;
          getsym;
          if syms[s].cls = cvar then begin
@@ -4462,7 +4560,7 @@ begin
                end else begin
                   for i := first to casetop do
                      if casev[i] = v then error(57);
-                  if casetop = casemax then error(57);
+                  if casetop = casemax then error(133);
                   casetop := casetop + 1;
                   casev[casetop] := v;
                   gcasetest(x.r, v, lhit)
@@ -4636,9 +4734,10 @@ begin
       if istp(vt) then n := 0
       else if host(vt) = tchar then n := 1
       else n := typs[vt].hi;
-      if n > typs[t].hi then error(53);
+      { one too long is cut, as in an assignment }
+      if n > typs[t].hi then n := typs[t].hi;
       gdatum(1, n);
-      if n = 1 then gdatum(1, v)
+      if (n = 1) and (host(vt) = tchar) then gdatum(1, v)
       else
          for i := 1 to n do gdatum(1, gchar(parpool[v + i - 1]));
       gdataspace(typs[t].hi - n)
@@ -4711,6 +4810,18 @@ begin
          gdataaddr(0, v, 0);
          getsym
       end
+   end else if ischarptr(t) and ((sy = sstring) or
+                                 (sy = sident) and strstart) then begin
+      { BP 7: a PChar's string, which comes after the constant }
+      cstrexpr(vt, v);
+      if pctop = pcmax then error(51);
+      pctop := pctop + 1;
+      pclab[pctop] := gnewlabel;
+      pcat[pctop] := v;
+      if istp(vt) then pclen[pctop] := 0
+      else if host(vt) = tchar then pclen[pctop] := -1
+      else pclen[pctop] := typs[vt].hi;
+      gdataaddr(pclab[pctop], 0, 0)
    end else if (typs[t].form = fpointer) and turbo and (sy = sat) then
    begin
       { Turbo: @v, a global variable's address, or a routine's }
@@ -4796,7 +4907,7 @@ end;
 
 procedure constpart;
 var
-   s, t, v: integer;
+   s, t, v, i, k: integer;
 begin
    getsym;
    repeat
@@ -4824,8 +4935,17 @@ begin
                syms[s].adr := -s
             end
          end;
+         pctop := 0;
          tcvalue(t);
          gdataend;
+         for k := 1 to pctop do begin
+            gdatabegat(pclab[k]);
+            if pclen[k] < 0 then gdatum(1, pcat[k]);
+            for i := 0 to pclen[k] - 1 do
+               gdatum(1, gchar(parpool[pcat[k] + i]));
+            gdatum(1, 0);
+            gdataend
+         end;
          gquietdata(false)
       end else begin
          expect(seql, 18);
@@ -5222,7 +5342,9 @@ procedure procdecl(isfunc: boolean);
 var
    s, i, f: integer;
    body, isasm: boolean;
+   kind: symbol;
 begin
+   kind := sy;
    getsym;
    needident;
    s := lookup;
@@ -5242,6 +5364,9 @@ begin
             s := flds[f].meth;
             if not syms[s].fwd or ((syms[s].cls = cfunc) <> isfunc) then
                error(10);
+            { a constructor's or a destructor's body says so }
+            if syms[s].val <> ord(kind = sctor) + 2 * ord(kind = sdtor)
+            then error(127);
             body := true
          end;
    if not body and (s >= scopesym[scopetop]) then
@@ -5421,9 +5546,14 @@ begin
                  be }
                gstrcopyin(pars[syms[fsym].par + i].slot,
                           syms[k].adr, typs[t].hi)
-            else if not syms[k].isvarpar and not isscalar(t) then
+            else if not syms[k].isvarpar and not isscalar(t) then begin
                gcopyin(pars[syms[fsym].par + i].slot, syms[k].adr,
-                       typs[t].size)
+                       typs[t].size);
+               { of a descendant, the copy is a t }
+               if typs[t].isobj then
+                  if typs[t].vmtoff >= 0 then
+                     gvmtlocal(syms[k].adr + typs[t].vmtoff, t)
+            end
       end;
       for i := 0 to syms[fsym].npar - 1 do begin
          k := pars[syms[fsym].par + i].sym;
@@ -5521,6 +5651,7 @@ begin
          (idbuf[3] = nm[3]) then crtused := true;
    unittop := unittop + 1;
    u := unittop;
+   ufirst[u] := 0;
    uname[u] := parpooltop + 1;
    ulen[u] := idlen;
    for k := 1 to idlen do parpool[parpooltop + k] := idbuf[k];
@@ -5544,7 +5675,7 @@ end;
 { uses a, b, ...: each a unit whose text came before }
 procedure usesclause;
 var
-   u, k: integer;
+   u, k, i: integer;
    found, same, done: boolean;
 begin
    getsym;
@@ -5557,9 +5688,18 @@ begin
             for k := 1 to idlen do
                if parpool[uname[u] + k - 1] <> idbuf[k] then
                   same := false;
-            if same then found := true
+            if same then begin
+               found := true;
+               i := u
+            end
          end;
-      if not found then begin
+      if found then begin
+         for k := 1 to vistop do
+            if vis[k] = i then error(10);
+         if i = curunit then error(10);
+         vistop := vistop + 1;
+         vis[vistop] := i
+      end else begin
          { Turbo's units for the PC itself: BGI graphics, overlays }
          if (idlen = 5) or (idlen = 6) or (idlen = 7) then
             if isdirective('graph    ') or isdirective('graph3   ') or
@@ -5762,6 +5902,8 @@ var
 begin
    u := unithead(false);
    if sy <> simpl then error(115);
+   unitend := symtop;
+   vistop := 0;
    skipunit;
    getsym
 end;
@@ -6241,6 +6383,10 @@ begin
    syms[s].val := 38;
    s := stdid('ioresult ', cstdfunc);
    syms[s].val := 31;
+   s := stdid('seekeof  ', cstdfunc);
+   syms[s].val := 50;
+   s := stdid('seekeoln ', cstdfunc);
+   syms[s].val := 51;
    s := stdid('filepos  ', cstdfunc);
    syms[s].val := 32;
    s := stdid('filesize ', cstdfunc);
@@ -6295,6 +6441,7 @@ begin { compiler }
    begun := true;
    if turbo then turbouniverse;
    stdtop := symtop;
+   unitend := stdtop;
    { $UNITLIB: the units it uses found by name, read first }
    if turbo and unitlib then unitlibrary;
    { the texts of the units this one uses, the driver's, first }

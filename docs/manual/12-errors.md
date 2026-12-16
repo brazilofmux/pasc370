@@ -34,7 +34,7 @@ everything written before the error.
 
 | Message                                       | Turbo | When                                      |
 |-----------------------------------------------|-------|-------------------------------------------|
-| value out of range                            | 201   | an assignment or argument outside its subrange; `succ`, `pred`, `chr` outside the type |
+| value out of range                            | 201   | an assignment or argument outside its subrange; `succ`, `pred`, `chr` outside the type (Turbo checks these where the result is assigned) |
 | index out of range                            | 201   | an index outside the array's bounds        |
 | set element out of range                      | 201   | an element outside the set's base type     |
 | integer overflow                              | 215   | a result past `maxint` (ISO mode; Turbo's `{$Q+}`) |
@@ -47,6 +47,7 @@ everything written before the error.
 | no case constant matches the selector         |       | a `case` with no label for the value (ISO mode) |
 | nil pointer dereferenced                      | 204   | `p^` with `p` nil                          |
 | dispose of nil                                | 204   | `dispose(p)` with `p` nil                  |
+| dispose of storage not given by new, or disposed of already | 204 | a second `dispose` of the same variable |
 | out of memory: the heap has met the stack     | 203   | `new` with no room left                    |
 | stack overflow: the stack has met the heap    | 202   | a call with no room left: often a recursion without end |
 | cannot open the file                          | 2     | `reset` of a file whose DD is missing, or a data set that is not there |
@@ -81,8 +82,7 @@ pasc370:   called from the main program at line 12
 with return code 12.  PASC370's own checks find most errors before
 the hardware would; what reaches an interrupt is mostly a program that
 has stored through a pointer it should not have, as the one here did.
-`PASCODE+60` is the
-instruction's place in the program's code, which the assembler
+`PASCODE+60` is the instruction's place in the program's code, which the assembler
 listing of PASCLG's ASM step finds.
 
 An abend the program does not cause itself, a job that ran out of

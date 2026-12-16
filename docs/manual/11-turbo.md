@@ -30,7 +30,13 @@ Turbo mode takes TP's switches, in `{$...}` comments:
 TP's other letters, `A`, `D`, `E`, `F`, `G`, `K`, `L`, `O`, `P`, `T`,
 `W`, `X` and `Y`, are taken and do nothing; `{$M ...}`, the stack and
 heap sizes, likewise.  `{$L file}`, the PC's machine code, is refused;
-so is `{$I file}`, an include file.
+so is `{$I file}`, an include file, as `include file not found`,
+unless an `{$IFDEF}` passes over it: a step on MVS has nowhere to look
+for one.  Its text goes in by hand; or, from PASC370's source on
+another machine, `python3 bench/run370.py --streams prog.pas dir`
+writes `dir/main.pas`, the program with its units and the files it
+includes in their places, marked so that an error is told at the
+file's own line.
 
 `{$DEFINE x}`, `{$UNDEF x}`, `{$IFDEF x}`, `{$IFNDEF x}`, `{$IFOPT
 R+}`, `{$ELSE}` and `{$ENDIF}` are TP's.  The symbols defined to begin
@@ -58,7 +64,9 @@ long floating point, 8 bytes (section 4.1): a program written for the
 A `string` is TP's: a length byte and up to 255 characters, or
 `string[n]` for n of them; `s[0]` is the length, as a `char`.  `PChar`
 is a pointer to characters ending in `#0`.  Sets are 32 bytes, however
-few their elements (TP's are sized by their range: section 4.8).
+few their elements (TP's are sized by their range: section 4.8); but a
+variable keeps only the elements TP's would have had room for, and an
+element is an integer's low byte, as in TP.
 
 Storage is big-endian.  A `word` or a `longint` holds its
 most-significant byte first, where the PC holds its least, so a
@@ -109,7 +117,8 @@ val stops at 4
 abc def TRUE
 ```
 
-A string assigned more characters than it holds keeps the first ones.
+A string assigned more characters than it holds keeps the first ones,
+a typed constant too.
 Strings compare by character code, in EBCDIC's order: lower-case
 letters before upper, and both before digits.
 
@@ -151,6 +160,10 @@ units they use in turn.  `docs/INSTALL-MVS.txt` gives the JCL.  A
 unit's exported names are `@`, the unit's first four letters and a
 number, their place in its interface: units link together without
 their names meeting, whatever their routines are called.
+
+A program, or a unit, sees the names its own `uses` lists export, the
+last unit's first, and not those of the units they use in turn, but
+for `unit.name`.
 
 ## Objects
 
@@ -213,7 +226,10 @@ point 0.00
 ```
 
 `show`, a method of `tshape`, calls the `area` of the object it is
-given: the virtual method table finds it.
+given: the virtual method table finds it.  Under `{$R+}` a virtual
+call on an object no constructor has set up is error 210.  A virtual
+method's heading must be the inherited one's, and a constructor cannot
+be virtual.
 
 ## The standard units
 
@@ -267,4 +283,9 @@ printer.
   step with the error's number as its return code.  `halt(n)` ends it
   with `n` (chapter 12).
 - Text files' lines are records (chapter 9); a file name is a data
-  set's (section 9.6).
+  set's (section 9.6).  `read(f, c)` at a line's end gives `#13` and
+  then `#10`, as TP does, whatever the record held; a record's
+  trailing blanks are not read, and the last line always has an end.
+  A `#26` ends the text.
+- `f^`, `get` and `put` are refused: TP's files have no buffer.
+- `mkdir` and `rmdir` are error 5, as there are no directories.

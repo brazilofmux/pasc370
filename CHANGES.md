@@ -5,6 +5,41 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
+## Unreleased
+
+The front end at p7 39209f35: Turbo mode held closer to TP 5.5.
+
+- Turbo: a call with more than 4 KB of strings made for it, and an
+  object whose link to its virtual methods lies as far in, assemble:
+  the compiler wrote a displacement past 4095.
+- `dispose` of a variable already disposed of is an error (Turbo's 204),
+  where it spoiled the heap.
+- Turbo text files: `read` of a character at a line's end gives #13 and
+  #10; a #26 ends the text; a number is taken whole, as `val` takes it,
+  hexadecimal too; `SeekEof` and `SeekEoln`.
+- Turbo files: TP's error for each misuse (104 and 105 for a file not
+  open, 5 for a rename onto a data set that is there and for a write to
+  one opened with FileMode 0); `append` of a data set that is not there
+  is error 2, where it made one.
+- Turbo objects: one passed by value to an ancestor is the ancestor;
+  `new(p, init(...))` gives `p` the object once it is built; with `$R+`
+  a virtual call on an object never constructed is error 210.
+- Turbo sets: an element is an integer's low byte, and a variable keeps
+  only those its type's bytes hold.  With `$R+`, `inc` and `dec` of a
+  subrange are checked; `chr`, `succ` and `pred` are not until assigned.
+- Turbo: a string too long for its typed constant is cut; PChar typed
+  constants; `uses` gives a unit's own names, not those of the units it
+  uses; Dos's GetCBreak, SetCBreak, GetVerify and SetVerify, and
+  DiskFree of the current drive.
+- Turbo refuses, as TP does: a method's heading that differs from the
+  inherited virtual one's, a virtual constructor, `dispose(p, m)` with
+  `m` no destructor, a unit used twice, `seek` of a text file, and
+  `f^`, `get` and `put`.
+- `{$I file}` is told as an include file not found; the host's driver
+  (bench/run370.py) puts the file in its place.
+- `(*$E+*)`: `reset(input, name)` and `rewrite(output, name)` open the
+  DD they name; `otherwise` may follow a constant with no statement.
+
 ## 2026-12-15
 
 This replaces 2026-12-13, in which a correct program could go wrong:

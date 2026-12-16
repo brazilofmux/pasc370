@@ -893,18 +893,24 @@ end;
 
 { ------------------------------------------ Turbo's typed constants }
 
-{ a typed constant's data begins: its label }
-function gdatabegin: integer;
-var
-   n: integer;
+{ a typed constant's data begins, at label n }
+procedure gdatabegat(n: integer);
 begin
-   n := gnewlabel;
    if not quietdata then begin
       writeln(obj, '        .data');
       writeln(obj, '        .p2align 2');
       wglob(n);
       writeln(obj, ':')
-   end;
+   end
+end;
+
+{ the same, at a new label: that label }
+function gdatabegin: integer;
+var
+   n: integer;
+begin
+   n := gnewlabel;
+   gdatabegat(n);
    gdatabegin := n
 end;
 
@@ -1122,11 +1128,13 @@ end;
 
 { inc(x, n) (up) or dec(x, n): x is the variable's address in x.r
   (mode mind, adr 0), n a constant or a register above it; the store
-  wraps the result to x's width }
-procedure gincr(var x, n: item; up: boolean);
+  wraps the result to x's width.  With $R+ the result is checked to be
+  in lo..hi, unless hi is less than lo }
+procedure gincrc(var x, n: item; up: boolean; lo, hi: integer);
 var
    t: integer;
    ld, st: opname;
+   y: item;
 begin
    ldst(x, ld, st);
    t := getreg;
@@ -1136,6 +1144,12 @@ begin
    end else begin
       if up then emitr('add     ', t, t, n.r)
       else emitr('sub     ', t, t, n.r)
+   end;
+   if lo <= hi then begin
+      y := x;
+      y.mode := mreg;
+      y.r := t;
+      gcheck(y, lo, hi)
    end;
    memop(false, st, t, x.r, 0);
    freereg(t);
@@ -1800,17 +1814,112 @@ begin
    end
 end;
 
+{ more than half of the expression registers are in use }
+function gtight: boolean;
+begin
+   gtight := rh > 8
+end;
+
+{ what gspill pushed, at depth mark, back into its registers, and the
+  value or address x holds above them }
+procedure gunspill(var x: item; save, mark: integer);
+var
+   i, p, pads: integer;
+   pair, one: boolean;
+begin
+   pair := false;
+   one := (x.mode = mreg) or (x.mode = mind);
+   if one then one := x.r >= rfirst;
+   if one and (x.mode = mreg) and (x.typ > 0) then pair := isreal(x);
+   if one then emitr('add     ', 3, x.r, 0);
+   if pair then emitr('add     ', 4, x.r + 1, 0);
+   pads := save div 64;
+   save := save mod 64;
+   for i := 0 to save - 1 do begin
+      memop(true, 'ldw     ', rfirst + i, 29, depth - mark + 4 * i);
+      ispad[i] := odd(pads);
+      pads := pads div 2
+   end;
+   rh := save;
+   if one then begin
+      if pair then p := getpair else p := getreg;
+      emitr('add     ', p, 3, 0);
+      if pair then emitr('add     ', p + 1, 4, 0);
+      x.r := p
+   end
+end;
+
+{ the argument words in registers stored in the temporary t, made for
+  nw words the first time, after the n there.  An even number goes, so
+  that a double's pair still starts at an even register }
+procedure gargstore(var t: item; var n: integer; nw: integer);
+var
+   i, k: integer;
+begin
+   if n = 0 then gtempn(t, 4 * nw);
+   k := rh div 2 * 2;
+   for i := 0 to k - 1 do
+      memop(false, 'stw     ', rfirst + i, 29,
+            depth - t.adr + 4 * (n + i));
+   n := n + k;
+   if rh > k then begin
+      emitr('add     ', rfirst, rfirst + k, 0);
+      ispad[0] := false
+   end;
+   rh := rh - k
+end;
+
+{ the next call's first n argument words are in t }
+procedure gargstored(var t: item; n: integer);
+begin
+   argmem := n;
+   argadr := t.adr
+end;
+
+{ the arguments of a call when the first of them are in storage }
+procedure gargsmem;
+var
+   i, n, more: integer;
+begin
+   n := argmem + rh;
+   more := 0;
+   if n > nargreg then more := 4 * (n - nargreg);
+   { r1 and r2 may hold the code's address and the static link }
+   loadimm(10, depth - argadr);
+   emitr('add     ', 10, 10, 29);
+   if more > 0 then begin
+      loadimm(3, -more);
+      emitr('add     ', 29, 29, 3)
+   end;
+   for i := nargreg to n - 1 do
+      if i < argmem then begin
+         emitld('ldw     ', 3, 10, 4 * i);
+         emitst('stw     ', 29, 4 * (i - nargreg), 3)
+      end else
+         emitst('stw     ', 29, 4 * (i - nargreg),
+                rfirst + i - argmem);
+   { r10, the address, last }
+   for i := 0 to nargreg - 1 do
+      if i < argmem then emitld('ldw     ', 3 + i, 10, 4 * i)
+      else if i < n then
+         emitr('add     ', 3 + i, rfirst + i - argmem, 0);
+   argmem := 0
+end;
+
 { move the argument words, r11 up, into place for a call }
 procedure gargs;
 var
    i: integer;
 begin
+   if argmem > 0 then gargsmem
+   else begin
    for i := 0 to rh - 1 do
       if i < nargreg then emitr('add     ', 3 + i, rfirst + i, 0);
    if rh > nargreg then begin
       addimm(29, 29, -4 * (rh - nargreg));
       for i := nargreg to rh - 1 do
          emitst('stw     ', 29, 4 * (i - nargreg), rfirst + i)
+   end
    end
 end;
 
@@ -1820,9 +1929,16 @@ procedure gaftercall(n, save, mark: integer);
 var
    i, pads: integer;
 begin
-   if n > nargreg then addimm(29, 29, 4 * (n - nargreg));
+   { not addimm for a large step: its scratch, r1, has the result }
+   i := depth - mark;
+   depth := mark;
+   if n > nargreg then i := i + 4 * (n - nargreg);
+   if fits12(i) then addimm(29, 29, i)
+   else begin
+      loadimm(3, i);
+      emitr('add     ', 29, 29, 3)
+   end;
    rh := 0;
-   grelease(mark);
    pads := save div 64;
    save := save mod 64;
    if save > 0 then begin
@@ -1863,7 +1979,7 @@ procedure gcall(s, body, save, mark: integer);
 var
    n: integer;
 begin
-   n := rh;
+   n := rh + argmem;
    gstatlink(body);
    gargs;
    wop('jal     ');
@@ -1940,6 +2056,25 @@ begin
    k := k + words
 end;
 
+{ the stack pointer is below the run-time's limit: stack overflow, not
+  a fault (ISO always; Turbo under $S+) }
+procedure gstackcheck;
+var
+   k: integer;
+begin
+   k := gnewlabel;
+   wop('lui     ');
+   writeln(obj, ' r1, %hi(p7_stacklim)');
+   wop('ldw     ');
+   writeln(obj, ' r1, r1+%lo(p7_stacklim)');
+   pc := pc + 8;
+   emitb('bgeu    ', 29, 1, k);
+   { the run-time needs some stack to say so }
+   emiti('addi    ', 29, 1, 0);
+   grterror(25);
+   glabel(k)
+end;
+
 procedure gprocentry(s, lab, nw, lowest: integer);
 var
    k, f: integer;
@@ -1965,19 +2100,13 @@ begin
    emitst('stw     ', 29, -8, 30);
    emiti('addi    ', 30, 29, 0);
    addimm(29, 29, -f);
-   if turbo and stackchk then begin
-      { Turbo's $S+: a frame below the run-time's limit is run-time
-        error 202, not a fault }
-      k := gnewlabel;
-      wop('lui     ');
-      writeln(obj, ' r1, %hi(p7_stacklim)');
-      wop('ldw     ');
-      writeln(obj, ' r1, r1+%lo(p7_stacklim)');
-      pc := pc + 8;
-      emitb('bgeu    ', 29, 1, k);
-      grterror(25);
-      glabel(k)
-   end;
+   if stackchk then
+      { more than the whole stack: the subtraction may have passed 0,
+        where the comparison would not see it }
+      if f > 60000000 then begin
+         emiti('addi    ', 29, 30, -16);
+         grterror(25)
+      end else gstackcheck;
    emitst('stw     ', 30, offsl, 2);
    for k := 0 to nw - 1 do
       if k < nargreg then
@@ -2159,6 +2288,7 @@ begin
    labcnt := 0;
    pc := 0;
    depth := 0;
+   argmem := 0;
    curdyn := 0;
    stdlab[1] := 0;
    stdlab[2] := 0;
@@ -2274,7 +2404,7 @@ begin
    else if op = sstar then z := x * y
    else begin
       if y = 0 then begin
-         symline := prevline;
+         atprev;
          error(44)
       end;
       z := x / y
@@ -2864,6 +2994,7 @@ begin
    emiti('srli    ', 1, 1, 3);
    emiti('slli    ', 1, 1, 3);
    emitr('sub     ', 29, 29, 1);
+   if stackchk then gstackcheck;
    emitr('add     ', 3, 29, 0);
    memop(true, 'ldw     ', 4, 30, slot);
    emitr('add     ', 5, n.r, 0);
@@ -3498,7 +3629,7 @@ procedure gcallformal(l, adr, save, mark: integer);
 var
    n: integer;
 begin
-   n := rh;
+   n := rh + argmem;
    gslot(l, adr);
    emitld('ldw     ', 1, 2, 0);
    emitld('ldw     ', 2, 2, 4);
@@ -3542,8 +3673,8 @@ procedure gcallind(var t: item; save, mark: integer);
 var
    n: integer;
 begin
-   n := rh;
-   emitld('ldw     ', 1, 29, depth - t.adr);
+   n := rh + argmem;
+   memop(true, 'ldw     ', 1, 29, depth - t.adr);
    emitr('add     ', 2, 30, 0);
    gargs;
    emiti('jalr    ', 31, 1, 0);
@@ -3738,6 +3869,33 @@ begin
    memop(false, 'stw     ', v, r, off);
    freereg(v);
    freereg(r)
+end;
+
+{ with $R+, a virtual call's check that a constructor has set the link
+  at off in the instance whose address temporary ts holds }
+procedure gvirtcheck(var ts: item; off: integer);
+begin
+   if rangecheck then begin
+      emitld('ldw     ', 3, 29, depth - ts.adr);
+      memop(true, 'ldw     ', 3, 3, off);
+      loadimm(4, prevline);
+      gcallrt('p7_vchk ')
+   end
+end;
+
+{ the link at adr in this routine's frame set to object type t's table }
+procedure gvmtlocal(adr, t: integer);
+begin
+   wop('lui     ');
+   write(obj, ' r3, %hi(');
+   wvmt(t);
+   writeln(obj, ')');
+   wop('addi    ');
+   write(obj, ' r3, r3, %lo(');
+   wvmt(t);
+   writeln(obj, ')');
+   pc := pc + 8;
+   memop(false, 'stw     ', 3, 30, adr)
 end;
 
 { x := TypeOf: t's table's address (byvar false), or the link at off in
@@ -3935,6 +4093,24 @@ begin
       loadimm(6, prevline);
       gcallrt('p7_schk ')
    end
+end;
+
+{ Turbo: the set y (addressable) with no element outside lo..hi, a
+  temporary if it was not one }
+procedure gsetmask(var y: item; lo, hi: integer);
+var
+   t: item;
+begin
+   if y.mode <> mtemp then begin
+      gtemp(t);
+      t.typ := y.typ;
+      gcopy(t, y, 32);
+      y := t
+   end;
+   gaddrto(3, y);
+   loadimm(4, lo);
+   loadimm(5, hi);
+   gcallrt('p7_smsk ')
 end;
 
 { a with statement's record x (made selectable): an address in a

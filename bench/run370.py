@@ -59,6 +59,59 @@ def usesof(text):
                 if v != ',': out.append(v)
     return out
 
+def readtext(path):
+    """a Turbo text up to its ^Z, as TP reads one"""
+    return open(path).read().split('\x1a')[0]
+
+def lookfor(name, dirs):
+    """the file {$I name} means: beside the including file or the
+    program, any case, .pas if it has no extension; or None"""
+    name = re.sub(r'^[A-Za-z]:', '', name.replace('\\', '/'))
+    if not name: return None
+    if '.' not in os.path.basename(name): name += '.pas'
+    for d in dirs:
+        d = os.path.join(d, os.path.dirname(name))
+        if os.path.isdir(d):
+            for f in sorted(os.listdir(d)):
+                if f.lower() == os.path.basename(name).lower():
+                    return os.path.join(d, f)
+    return None
+
+def expand(text, path, top, name='', depth=0):
+    """text (of the file path) with the files it includes ({$I name}) in
+    their places, each between {$INCTEXT name} and {$INCEND line name},
+    by which p7 tells an error at the file's own line.  One not found is
+    left for p7 to refuse: an {$IFDEF} may pass it over"""
+    if depth > 15:
+        raise SystemExit(f'run370: include files nested too deeply: {name}')
+    dirs = [os.path.dirname(os.path.abspath(path))] + top
+    out, i, n = [], 0, len(text)
+    while i < n:
+        m = re.compile(r"\{|'|\(\*").search(text, i)
+        if not m:
+            out.append(text[i:]); break
+        a = m.start()
+        out.append(text[i:a])
+        if m.group() == "'":            # a string ends with its line
+            e = re.compile(r"'|(?=\n)").search(text, a + 1)
+            e = e.end() if e else n
+        else:
+            close = '}' if m.group() == '{' else '*)'
+            e = text.find(close, m.end())
+            e = n if e < 0 else e + len(close)
+            inc = re.match(r'\$[iI][ \t]+([^\s}*]+)', text[m.end():e])
+            f = inc and lookfor(inc.group(1), dirs)
+            if f:
+                body = expand(readtext(f), f, top, inc.group(1), depth + 1)
+                if not body.endswith('\n'): body += '\n'
+                out.append('{$INCTEXT %s}\n%s{$INCEND %d %s}' %
+                           (inc.group(1), body, text.count('\n', 0, a) + 1, name))
+                i = e
+                continue
+        out.append(text[a:e])
+        i = e
+    return ''.join(out)
+
 def findunit(u, dirs):
     for d in dirs:
         if os.path.isdir(d):
@@ -72,22 +125,28 @@ def findunit(u, dirs):
 def unitstream(main, order, need):
     """p7's one text: {$MODE TURBO}, each needed unit after a
     {$UNITTEXT} mark (dependencies first), then the main text after
-    {$MAINTEXT}"""
+    {$MAINTEXT}; order is of (unit, file, text)"""
     t = MODE + '\n'
-    for u, f in order:
+    for u, f, text in order:
         if u in need:
-            t += '{$UNITTEXT %s}\n' % u + open(f).read().rstrip('\n') + '\n'
+            t += '{$UNITTEXT %s}\n' % u + text.rstrip('\n') + '\n'
     return t + '{$MAINTEXT}\n' + main
 
 def unitplan(src):
     """a Turbo program's units: (main text, [(unit, file, its stream)])
-    or None when it uses none"""
+    or None when it uses none and includes no file"""
     text = open(src).read()
     if not text.startswith(MODE):
         return None
-    main = text[len(MODE):]
-    if not usesof(main):
+    here = os.path.dirname(os.path.abspath(src))
+    # the harness compiles a Turbo test from a copy, its includes not
+    # beside it
+    top = [here] + [os.path.join(ROOT, 'tests', d) for d in ('tp', 'tperr', 'tp7')]
+    main = text[len(MODE):].split('\x1a')[0]
+    full = expand(main, src, top)
+    if not usesof(full) and full == main:
         return None
+    main = full
     dirs = [os.path.dirname(os.path.abspath(src)),
             os.path.join(os.path.dirname(os.path.abspath(src)), 'units'),
             os.path.join(ROOT, 'tests', 'tp', 'units'),
@@ -103,16 +162,17 @@ def unitplan(src):
         if f is None:
             state[u] = 2
             return
-        for v in usesof(open(f).read()):
+        text = expand(readtext(f), f, top)
+        for v in usesof(text):
             visit(v)
             if v in deps:
                 deps[u] |= {v} | deps[v]
         state[u] = 2
-        order.append((u, f))
+        order.append((u, f, text))
     for u in usesof(main):
         visit(u)
-    units = [(u, f, unitstream(open(f).read(), order, deps[u])) for u, f in order]
-    return unitstream(main, order, {u for u, f in order}), units
+    units = [(u, f, unitstream(text, order, deps[u])) for u, f, text in order]
+    return unitstream(main, order, {u for u, f, text in order}), units
 
 def turbounits(src, work, name):
     """a Turbo program that uses units: each unit compiled apart (with

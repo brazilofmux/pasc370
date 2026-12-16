@@ -235,8 +235,26 @@ begin
    pc := pc + 4
 end;
 
+procedure rf(o: opname; r, v: integer); forward;
+
+{ o r,d(b), d of any size: past 4095 it goes in an index register, r
+  itself for a load, else R14 }
+procedure rxd(o: opname; r, d, b: integer);
+var
+   x: integer;
+begin
+   if d <= 4095 then rx(o, r, d, 0, b)
+   else begin
+      x := 14;
+      if (o = 'L       ') or (o = 'LA      ') then
+         if (r <> 0) and (r <> b) then x := r;
+      rf('L       ', x, d);
+      rx(o, r, 0, x, b)
+   end
+end;
+
 { o r,=F'v' }
-procedure rf(o: opname; r, v: integer);
+procedure rf;
 begin
    wop(o);
    writeln(cod, r:1, ',=F''', v:1, '''');
@@ -661,7 +679,7 @@ end;
 function gcrealop(op: symbol; a, b: integer): integer;
 var
    fa, fb, num, den: bignum;
-   ea, eb, e, i: integer;
+   ea, eb, e, i, n: integer;
    na, nb, neg: boolean;
 begin
    realparts(a, fa, ea, na);
@@ -702,10 +720,12 @@ begin
    end;
    { a result too large is told at the line of the last operand }
    i := symline;
-   symline := prevline;
+   n := symfile;
+   atprev;
    if num.n = 0 then gcrealop := newreal(0, 0, 0, 0)
    else gcrealop := hfpquot(num, den, neg);
-   symline := i
+   symline := i;
+   symfile := n
 end;
 
 { Turbo's constant trunc (rnd false) or round of real constant i, from
@@ -1191,7 +1211,7 @@ begin
       b := 9;
       d := depth - x.adr
    end else begin { mstk }
-      rx('L       ', s, depth - x.lev, 0, 9);
+      rxd('L       ', s, depth - x.lev, 9);
       b := s;
       d := x.adr
    end;
@@ -1711,7 +1731,7 @@ var
 begin
    addrof(x, 1, b, d);
    wload(15, x.typ, x.pk, b, d);
-   rx('C       ', 15, depth - a.adr, 0, 9);
+   rxd('C       ', 15, depth - a.adr, 9);
    bc(8, lend);
    if up then rf('A       ', 15, 1) else rr('BCTR    ', 15, 0);
    wstore(15, x.typ, x.pk, b, d);
@@ -2089,7 +2109,7 @@ end;
 procedure grelease(mark: integer);
 begin
    if depth > mark then begin
-      rx('LA      ', 9, depth - mark, 0, 9);
+      rxd('LA      ', 9, depth - mark, 9);
       depth := mark
    end
 end;
@@ -2125,6 +2145,30 @@ begin
    end
 end;
 
+{ The front end's hooks for a machine whose expression registers run
+  out.  Slots past R8 and FPR 6 have homes in the frame here (spill),
+  up to maxslot in all (more is error 37), so no expression is tight
+  and the rest are never called }
+function gtight: boolean;
+begin
+   gtight := false
+end;
+
+procedure gunspill(var x: item; save, mark: integer);
+begin
+   error(37)
+end;
+
+procedure gargstore(var t: item; var n: integer; nw: integer);
+begin
+   error(37)
+end;
+
+procedure gargstored(var t: item; n: integer);
+begin
+   error(37)
+end;
+
 { the argument words, the slots in use, stored below the stack pointer;
   returns their bytes }
 function gargs: integer;
@@ -2150,7 +2194,7 @@ procedure gaftercall(n, save, mark: integer);
 var
    i, k, off, r: integer;
 begin
-   if n > 0 then rx('LA      ', 9, n, 0, 9);
+   if n > 0 then rxd('LA      ', 9, n, 9);
    gstatement;
    grelease(mark);
    k := savk[save];
@@ -3730,6 +3774,24 @@ begin
    end
 end;
 
+{ Turbo: the set y (addressable) with no element outside lo..hi, a
+  temporary if it was not one }
+procedure gsetmask(var y: item; lo, hi: integer);
+var
+   t: item;
+begin
+   if y.mode <> mtemp then begin
+      gtemp(t);
+      t.typ := y.typ;
+      gcopy(t, y, setsize);
+      y := t
+   end;
+   pargadr(0, y);
+   pargimm(1, lo);
+   pargimm(2, hi);
+   gcallrt('p7_smsk ')
+end;
+
 { a with statement's record x (made selectable): an address in a
   register goes into a stack slot, where spills cannot take it }
 procedure gwith(var x: item);
@@ -3750,7 +3812,7 @@ begin
    x := w;
    if w.mode = mstk then begin
       x.r := getreg;
-      rx('L       ', x.r, depth - w.lev, 0, 9);
+      rxd('L       ', x.r, depth - w.lev, 9);
       x.mode := mind
    end;
    x.adr := w.adr + off
@@ -3830,12 +3892,9 @@ end;
   being big-endian (addrof).  The rest is here: typed constants as
   data, highest byte first; Turbo's routines; and its strings. }
 
-{ a typed constant's data begins, in the unit's data CSECT: its label }
-function gdatabegin: integer;
-var
-   n: integer;
+{ a typed constant's data begins, in the unit's data CSECT, at label n }
+procedure gdatabegat(n: integer);
 begin
-   n := gnewlabel;
    { a used unit's typed constant (gquietdata): its data is its own
      object's, and the copy the front end parses here is never referred
      to; it is not written (in a unit's own compilation it would come
@@ -3846,7 +3905,16 @@ begin
       write(cod, 'G', n:1);
       write(cod, ' ': 8 - ndigits(n));
       writeln(cod, 'DS    0F')
-   end;
+   end
+end;
+
+{ the same, at a new label: that label }
+function gdatabegin: integer;
+var
+   n: integer;
+begin
+   n := gnewlabel;
+   gdatabegat(n);
    gdatabegin := n
 end;
 
@@ -4063,8 +4131,9 @@ end;
 
 { inc(x, n) (up) or dec(x, n): x is the variable's address in x.r
   (mode mind, adr 0), n a constant or a register above it; the store
-  cuts the result to x's width }
-procedure gincr(var x, n: item; up: boolean);
+  cuts the result to x's width.  With $R+ the result is checked to be
+  in lo..hi, unless hi is less than lo }
+procedure gincrc(var x, n: item; up: boolean; lo, hi: integer);
 var
    t: integer;
 begin
@@ -4076,6 +4145,7 @@ begin
       if up then rr('AR      ', t, n.r)
       else rr('SR      ', t, n.r)
    end;
+   if rangecheck and (lo <= hi) then chkreg(t, lo, hi);
    wstore(t, x.typ, x.pk, x.r, 0);
    freereg(t);
    if n.mode <> mconst then freereg(n.r);
@@ -4432,7 +4502,7 @@ procedure gprocsave(var v, t: item);
 begin
    gload(v);
    gtempn(t, 4);
-   rx('ST      ', v.r, depth - t.adr, 0, 9);
+   rxd('ST      ', v.r, depth - t.adr, 9);
    freereg(v.r)
 end;
 
@@ -4445,7 +4515,7 @@ var
 begin
    n := gargs;
    { gargs moved the stack pointer down by n }
-   rx('L       ', 15, depth - t.adr + n, 0, 9);
+   rxd('L       ', 15, depth - t.adr + n, 9);
    rr('LR      ', 0, 10);
    rr('BALR    ', 14, 15);
    gretmark(savl[save]);
@@ -4733,7 +4803,7 @@ end;
   slot inside the loop is gone), then to lab }
 procedure gloopjump(lab, d: integer);
 begin
-   if depth > d then rx('LA      ', 9, depth - d, 0, 9);
+   if depth > d then rxd('LA      ', 9, depth - d, 9);
    gjump(lab)
 end;
 
@@ -4843,6 +4913,26 @@ begin
    if not quiet then wsect(ncode)
 end;
 
+{ with $R+, a virtual call's check that a constructor has set the link
+  at off in the instance whose address temporary ts holds }
+procedure gvirtcheck(var ts: item; off: integer);
+begin
+   if rangecheck then begin
+      rxd('L       ', 15, depth - ts.adr, 9);
+      rxd('L       ', 15, off, 15);
+      parg(0, 15);
+      pargimm(1, prevline);
+      gcallrt('p7_vchk ')
+   end
+end;
+
+{ the link at adr in this routine's frame set to object type t's table }
+procedure gvmtlocal(adr, t: integer);
+begin
+   vmtaddr(15, t);
+   frx('ST      ', 15, adr)
+end;
+
 { a method call's Self: the instance's address, from temporary ts, in
   the next slot }
 procedure gselfarg(var ts: item);
@@ -4850,7 +4940,7 @@ var
    r: integer;
 begin
    r := getreg;
-   rx('L       ', r, depth - ts.adr, 0, 9)
+   rxd('L       ', r, depth - ts.adr, 9)
 end;
 
 { vt := the entry address in slot k of the table whose link is at off
@@ -4860,11 +4950,11 @@ var
    r: integer;
 begin
    r := getreg;
-   rx('L       ', r, depth - ts.adr, 0, 9);
-   rx('L       ', r, off, 0, r);
+   rxd('L       ', r, depth - ts.adr, 9);
+   rxd('L       ', r, off, r);
    rx('L       ', r, 8 + 4 * (k - 1), 0, r);
    gtempn(vt, 4);
-   rx('ST      ', r, depth - vt.adr, 0, 9);
+   rxd('ST      ', r, depth - vt.adr, 9);
    freereg(r)
 end;
 
@@ -4876,9 +4966,9 @@ var
 begin
    r := getreg;
    v := getreg;
-   rx('L       ', r, depth - ts.adr, 0, 9);
+   rxd('L       ', r, depth - ts.adr, 9);
    vmtaddr(v, t);
-   rx('ST      ', v, off, 0, r);
+   rxd('ST      ', v, off, r);
    freereg(v);
    freereg(r)
 end;
@@ -4889,7 +4979,7 @@ procedure gtypeof(var x: item; t, off: integer; byvar: boolean);
 begin
    if byvar then begin
       gaddr(x);
-      rx('L       ', x.r, off, 0, x.r)
+      rxd('L       ', x.r, off, x.r)
    end else begin
       x.r := getreg;
       vmtaddr(x.r, t)
@@ -4915,7 +5005,7 @@ end;
 procedure gtempload(var ts, x: item);
 begin
    x.r := getreg;
-   rx('L       ', x.r, depth - ts.adr, 0, 9);
+   rxd('L       ', x.r, depth - ts.adr, 9);
    x.mode := mreg;
    x.pk := false
 end;
@@ -4934,7 +5024,7 @@ end;
 { Dispose of the block whose address temporary ts holds }
 procedure gdisptemp(var ts: item);
 begin
-   rx('L       ', 15, depth - ts.adr, 0, 9);
+   rxd('L       ', 15, depth - ts.adr, 9);
    parg(0, 15);
    pargimm(1, prevline);
    gcallrt('p7_disp ')
@@ -4960,7 +5050,7 @@ begin
    bc(7, lab);
    gdisptemp(ts);
    rr('SR      ', 15, 15);
-   rx('ST      ', 15, depth - ts.adr, 0, 9)
+   rxd('ST      ', 15, depth - ts.adr, 9)
 end;
 
 { Turbo's case lo..hi: to lab if register r holds a value in it.

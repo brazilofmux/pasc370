@@ -17,11 +17,11 @@ run-time are new here.
 finds an end point and use starts finding the bugs, the code is alpha.
 Programs that break it are welcome as issues.
 
-As of 2026-12-15 (TK5 Update 6):
+As of 2026-12-16 (TK5 Update 6):
 
 - **It compiles itself on MVS.**  `PASC370`, built by its host build,
-  compiles its own 13,600 lines on MVS 3.8j, read from cards, and
-  writes the host's 141,551 lines of assembler byte for byte
+  compiles its own 14,000 lines on MVS 3.8j, read from cards, and
+  writes the host's 145,739 lines of assembler byte for byte
   (`bench/selfhost.sh`).  Built on MVS by PASCLG (PASC370, IFOX00,
   IEWL), it does the same (`bench/selfhost-mvs.sh`).
 - **ISO 7185, held to the PAT** (Pascal-P5's acceptance test): P5's
@@ -33,9 +33,9 @@ As of 2026-12-15 (TK5 Update 6):
   units, objects, strings, PChar, the Dos, Strings, Printer and
   Objects units, held to TP's own output; through p7, to SWAG's
   programs, 207 of which print exactly what TP prints.
-- **246 test programs** pass on MVS (`tests/run-tests.sh`), and 240 of
+- **283 test programs** pass on MVS (`tests/run-tests.sh`), and 276 of
   them again when compiled, assembled and linked on the guest through
-  PASCLG (`CLG=1 tests/run-tests.sh`); of the other six, four need
+  PASCLG (`CLG=1 tests/run-tests.sh`); of the other seven, five need
   FORTRAN or COBOL compiled on the host, or scratch DDs, and two hold
   tabs, which the card reader makes blanks.
 - **Against Stanford Pascal** on the same system it is faster on a
@@ -103,8 +103,8 @@ letters and their place in its interface (`@BASE003`); the Dos unit
 works on MVS, ParamStr gives the step's PARM, and Crt (an ANSI
 terminal's) does not.  Its tests (`tests/tp`,
 `tests/tperr`) expect Turbo Pascal 5.5's own output, recorded from TP
-itself, and pass on MVS but for three lines where EBCDIC legitimately
-differs (`NAME.exp370`).  It is one front end for both: the language
+itself, and pass on MVS but where EBCDIC, big-endian storage or MVS's
+records legitimately differ (`NAME.exp370`).  It is one front end for both: the language
 is the same on SLOW-32 and on MVS 3.8j.
 
 ## Using it

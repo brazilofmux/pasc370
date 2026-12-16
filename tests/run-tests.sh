@@ -44,8 +44,10 @@ for src in "$T"/*/*.pas; do
     case "$d" in
         */tp|*/tperr|*/tp7)
             mkdir -p "$OUT/tp"
-            if [ "$CLG" = 1 ]; then
-                # on a card of its own: a card holds 80 columns
+            if [ "$CLG" = 1 ] && [ ! -f "$d/$n.err" ] &&
+               [ ! -f "$d/$n.err370" ]; then
+                # on a card of its own: a card holds 80 columns (a
+                # refusal is only compiled here, its line as it is)
                 { printf '{$MODE TURBO}\n'; cat "$src"; } > "$OUT/tp/$n.pas"
             else
                 { printf '{$MODE TURBO}'; cat "$src"; } > "$OUT/tp/$n.pas"

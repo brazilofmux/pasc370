@@ -1,3 +1,4 @@
 pasc370: run-time error at line 6: stack overflow: the stack has met the heap
-pasc370:   in P
+pasc370:   in DOWN
+pasc370:   called from DOWN at line 8, 1849 times
 pasc370:   called from the main program at line 12

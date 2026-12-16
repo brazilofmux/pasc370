@@ -57,6 +57,9 @@ const
    withmax = 32;       { nested with statements }
    setmax = 255;       { the largest set element }
    realmax = 4000;     { real constants }
+   pcmax = 2000;       { PChar strings in one typed constant }
+   incmax = 200;       { files included by one text }
+   incpoolmax = 8000;  { the characters of their names }
    ppmax = 32;         { program parameters }
    plistmax = 64;      { parameters in one list }
    seqmax = 200000;    { statement sequences, all the program }
@@ -65,4 +68,4 @@ const
    unitmax = 32;       { Turbo units, one compilation's }
    loopmax = 64;       { nested loops: BP 7's break and continue }
    nkw = 35;           { reserved words }
-   nerr = 127;          { error messages }
+   nerr = 133;          { error messages }

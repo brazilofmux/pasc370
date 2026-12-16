@@ -45,9 +45,11 @@ typedef struct p7file {
     int state;      /* reading: 0 f^ not filled, 1 filled, 2 at the end */
     int text;
     int size;       /* bytes in an element */
-    int eoln;       /* text, filled: f^ is the space standing for a line end */
+    int eoln;       /* text, filled: f^ is the space standing for a line end
+                       (Turbo: 2 one that is a CR alone) */
     int last;       /* text: the last character read was a line end (or none was);
-                       writing: f^ has been given a value since the last put */
+                       writing: f^ has been given a value since the last put;
+                       Turbo, mode 3: 2 opened to read only (FileMode 0) */
     int col;        /* text, writing: characters on the line so far */
     char dd[8];     /* the DD name it is bound to, blank-padded, or zeros */
     char *lbuf;     /* text, reading: the line, its trailing blanks dropped */
@@ -55,7 +57,8 @@ typedef struct p7file {
     int llen;
     int lcap;       /*   lbuf's size */
     char *mbuf;     /* a temporary file (no DD name): its bytes, in storage */
-    int mlen;       /*   how many */
+    int mlen;       /*   how many; a device driver's file, reading: its
+                         line's end, 0 CR LF or LF, 1 a CR alone, 2 none */
     int mcap;       /*   mbuf's size */
     int mpos;       /*   the next to read */
     int mem;        /* this is a temporary file */
@@ -137,6 +140,7 @@ static p7file *p7_in, *p7_out;
 static p7file *open_files[256];
 static int nopen;
 static int p7_abend(SDWA *sdwa, void *udata);
+static int stdnamed;    /* E+ named input (1), output (2) */
 static int p7_argc;
 static char **p7_argv;
 static int fill(p7file *f);
@@ -204,6 +208,7 @@ static void tpopened(p7file *f, int writing);
 static void tpassign(p7file *f, const char *name);
 static void tpfollow(p7file *f);
 static int rafile(p7file *f);
+static int readonly(p7file *f);
 void p7_done(void);
 static void *hrealloc(void *p, int n);
 static void hfree(void *p);
@@ -215,6 +220,8 @@ static void hfree(void *p);
    disposed.  Each side checks the other: a routine's prologue against
    CSAVE's limit word, which new keeps GUARD above the heap's top, and
    new against the stack pointer the call into C saved in CSAVE. */
+#define INUSE 0x50374842        /* a block's second word while it is given
+                                   out (free: the next free one) */
 #define RESERVE (512 * 1024)
 #define GUARD 1024
 #define NCLASS 128              /* blocks to 1K have a free list each */
@@ -373,6 +380,7 @@ void p7_fname(p7file *f, const char *name, int n)
         f->dd[i] = (char)toupper((unsigned char)name[i]);
     if (f->dd[0] == ' ')
         p7_err(16, 0);
+    stdnamed |= f == p7_in ? 1 : f == p7_out ? 2 : 0;
     if (f->mem) {
         hfree(f->mbuf);
         f->mbuf = 0;
@@ -495,7 +503,7 @@ static int wfile(p7file *f, int line)
         return 1;
     if (f->mode == 2 || (turbo && f->mode == 3))
         return 0;
-    return ioerr(13, f->mode == 0 ? 103 : 105, line);
+    return ioerr(13, 105, line);
 }
 
 /* A temporary file -- a file variable no program parameter names -- is
@@ -816,6 +824,16 @@ static void tpfail(int code, int line)
     }
     p7_done();
     exit(p7_exitcode);
+}
+
+/* a virtual call with $R+: the object's link names a table (its
+   instances' size, and the size negated) only if a constructor has set
+   it */
+void p7_vchk(const int *link, int line)
+{
+    if (!link || (unsigned)link % 4 || (unsigned)link >= 0x1000000 ||
+        link[0] == 0 || link[0] + link[1] != 0)
+        tpfail(210, line);
 }
 
 /* Turbo Pascal 5.5's generator, held to its own sequences: RandSeed :=
@@ -1363,12 +1381,14 @@ void p7_err(int code, int line)
         "reset of a file never written",
         "stack overflow: the stack has met the heap",
         "real too large",
+        "dispose of storage not given by new, or disposed of already",
     };
     /* Turbo Pascal's numbers for the same errors (0: none of its own),
        held to TP 5.5 where it has them */
     static const short tpcode[] = {
         0, 0, 200, 200, 201, 201, 204, 204, 201, 203, 207, 207, 207,
         105, 104, 100, 2, 106, 106, 215, 207, 0, 0, 0, 2, 202, 205,
+        204,
     };
     if (p7_out)
         lout(p7_out, 0);
@@ -1479,6 +1499,7 @@ static void *heap_try(int n)
     if (k <= NCLASS && freel[k]) {
         b = freel[k];
         freel[k] = (unsigned *)b[1];
+        b[1] = INUSE;
         return b + 2;
     }
     if (k > NCLASS)
@@ -1486,6 +1507,7 @@ static void *heap_try(int n)
             if ((*pp)[0] == need) {
                 b = *pp;
                 *pp = (unsigned *)b[1];
+                b[1] = INUSE;
                 return b + 2;
             }
     /* the stack pointer of the Pascal routine calling: the R9 its call
@@ -1500,6 +1522,7 @@ static void *heap_try(int n)
     heap_hp += need;
     p7_csave[148 / 4] = (int)(heap_hp + GUARD);
     b[0] = need;
+    b[1] = INUSE;
     return b + 2;
 }
 
@@ -1547,6 +1570,8 @@ void p7_disp(void *p, int line)
 {
     if (!p)
         p7_err(7, line);
+    if (((unsigned *)p)[-1] != INUSE)
+        p7_err(27, line);           /* a second time, most likely */
     /* the files in it closed first: the word before a block is its
        size and the header's */
     closerange(p, (char *)p + ((unsigned *)p)[-2] - 8);
@@ -1612,6 +1637,14 @@ void p7_ocopy(unsigned char *d, const unsigned char *s, int n, int off)
 }
 
 /* Include and Exclude (Borland Pascal 7): element v of set s */
+/* Turbo: the elements outside lo..hi dropped; they are bytes' first and
+   last */
+void p7_smsk(unsigned char *s, int lo, int hi)
+{
+    memset(s, 0, (size_t)lo / 8);
+    memset(s + hi / 8 + 1, 0, (size_t)(31 - hi / 8));
+}
+
 void p7_sadd(unsigned char *s, int v, int line)
 {
     if (v < 0 || v > 255)
@@ -2003,11 +2036,11 @@ static void openf(p7file *f, int size, int text, int writing)
     /* a text file a program's device driver serves */
     if (turbo && text && drvopen(f, writing))
         return;
-    /* Input and Output as the program got them; once assign has
-       named one (Turbo's way of redirecting it), it opens as any file
-       does: TP 5.5 reads the named file, and says 2 for a missing one
-       (p7 a63b8e7a) */
-    if ((f == p7_in || f == p7_out) && !tn) {
+    /* Input and Output as the program got them; once assign, or E+'s
+       reset(input, name), has named one, it opens as any file does: TP
+       5.5 reads the named file, and says 2 for a missing one */
+    if ((f == p7_in || f == p7_out) && !tn &&
+        !(stdnamed & (f == p7_in ? 1 : 2))) {
         if (f->mode != (writing ? 2 : 1))
             ioerr(writing ? 13 : 14, writing ? 105 : 104, 0);
         return;
@@ -2040,6 +2073,16 @@ static void openf(p7file *f, int size, int text, int writing)
         if (!writing && text && strncmp(name, "dd:", 3) == 0 &&
             !strchr(name, '(') && pdsstream(f, name))
             goto opened;            /* a library: its members */
+        if (writing == 2 && name[0] == '\'') {
+            /* Append wants a file that is there; "a" would make one */
+            f->fp = fopen(name, "r");
+            if (!f->fp) {
+                f->mode = 0;
+                ioerr(16, 2, 0);
+                return;
+            }
+            fclose(f->fp);
+        }
         if (both && !writing)       /* FileMode 0: reset reads only */
             f->fp = fopen(name, p7_filemode == 0 ? "rb" : "r+b");
         else if (writing == 1 && !text && size > 0 && size <= 32760) {
@@ -2086,7 +2129,7 @@ opened:
     f->size = size;
     f->eoln = 0;
     f->col = 0;
-    f->last = !writing;
+    f->last = both && !writing && p7_filemode == 0 ? 2 : !writing;
     tpopened(f, writing);
 }
 
@@ -2535,8 +2578,10 @@ void p7_erase(p7file *f)
         return;
     if (!tname(f))
         ioerr(0, 102, 0);
-    else if (!dsnof(f, name) || remove(name) != 0)
+    else if (!dsnof(f, name))
         ioerr(0, 2, 0);
+    else if (remove(name) != 0)
+        ioerr(0, dsexists(name) ? 5 : 2, 0);
 }
 
 void p7_ren(p7file *f, const tstr *s)
@@ -2551,8 +2596,13 @@ void p7_ren(p7file *f, const tstr *s)
     memcpy(t, s + 1, s[0]);
     t[s[0]] = 0;
     if (!dsnof(f, from) || mvsname(t, to) || strncmp(to, "dd:", 3) == 0 ||
-        rename(from, to) != 0) {
+        !dsexists(from)) {
         ioerr(0, 2, 0);
+        return;
+    }
+    /* DOS does not rename onto a file that is there */
+    if (dsexists(to) || rename(from, to) != 0) {
+        ioerr(0, 5, 0);
         return;
     }
     p7_asgn(f, s);
@@ -2560,7 +2610,11 @@ void p7_ren(p7file *f, const tstr *s)
 
 void p7_flush(p7file *f)
 {
-    if (!wfile(f, 0)) {
+    if (PENDING)
+        return;
+    if (f->mode == 0)
+        ioerr(0, 103, 0);
+    else if (f->mode != 1) {        /* one being read: nothing to do */
         lout(f, 0);
         if (f->fp)
             fflush(f->fp);
@@ -2574,7 +2628,7 @@ void p7_trnc(p7file *f)
 {
     char name[64], *b;
     long pos;
-    if (rafile(f))
+    if (rafile(f) || readonly(f))
         return;
     pos = ftell(f->fp);
     if (openname(f, name) != 0 || pos < 0) {
@@ -2615,6 +2669,12 @@ static int rafile(p7file *f)
     return 0;
 }
 
+/* 1, and the error, if f was opened to read only */
+static int readonly(p7file *f)
+{
+    return f->last == 2 && ioerr(0, 5, 0);
+}
+
 static long tfsize(p7file *f)
 {
     long here = ftell(f->fp), end;
@@ -2639,7 +2699,7 @@ void p7_seek(p7file *f, int n)
     if (rafile(f))
         return;
     if (n < 0)          /* past the end is no error, as in TP 5.5 */
-        ioerr(0, 100, 0);
+        ioerr(0, 1, 0);
     else
         fseek(f->fp, (long)n * f->size, SEEK_SET);
 }
@@ -2656,7 +2716,7 @@ void p7_trd(p7file *f, void *v)
 
 void p7_twr(p7file *f, const void *v)
 {
-    if (rafile(f))
+    if (rafile(f) || readonly(f))
         return;
     fseek(f->fp, 0, SEEK_CUR);
     if (fwrite(v, 1, (size_t)f->size, f->fp) != (size_t)f->size)
@@ -2684,7 +2744,7 @@ void p7_blkrd(p7file *f, void *v, int n, int *got)
 void p7_blkwr(p7file *f, const void *v, int n, int *got)
 {
     size_t k;
-    if (rafile(f)) {
+    if (rafile(f) || readonly(f)) {
         if (got)
             *got = 0;
         return;
@@ -2724,10 +2784,14 @@ static int nextline(p7file *f)
             f->lbuf[n++] = (char)c;
             c = drvget(f);
         }
+        f->mlen = c == EOF ? 2 : 0;
         if (c == 13) {
             c = drvget(f);
-            if (c != 10 && c != EOF)
-                tpsetw(f, TP_BPOS, tpw(f, TP_BPOS) - 1);
+            if (c != 10) {
+                f->mlen = 1;
+                if (c != EOF)
+                    tpsetw(f, TP_BPOS, tpw(f, TP_BPOS) - 1);
+            }
         }
         f->llen = n;
         f->lpos = 0;
@@ -2772,7 +2836,7 @@ static int fill(p7file *f)
         return 1;
     tpfollow(f);
     if (f->mode != 1)
-        return ioerr(14, f->mode == 0 ? 103 : 104, 0);
+        return ioerr(14, 104, 0);
     if (f->state != 0)
         return 0;
     if (!f->text) {
@@ -2793,9 +2857,16 @@ static int fill(p7file *f)
     if (f->lpos < f->llen) {
         CH(f) = (unsigned char)f->lbuf[f->lpos++];
         f->eoln = 0;
+        if (turbo && CH(f) == 26) {     /* Turbo: a ^Z ends the text */
+            f->state = 2;
+            return 0;
+        }
+    } else if (tpdrv(f) && f->mlen == 2) {
+        f->state = 2;                   /* no line end: Turbo adds none */
+        return 0;
     } else {
         CH(f) = ' ';
-        f->eoln = 1;
+        f->eoln = tpdrv(f) && f->mlen == 1 ? 2 : 1;
         f->last = 1;
     }
     f->state = 1;
@@ -2834,9 +2905,39 @@ int p7_eof(p7file *f)
         return rafile(f) ? 1 : ftell(f->fp) >= tfsize(f);
     if (f->mode == 2)
         return 1;
+    if (turbo && !PENDING && f->mode == 0)
+        return ioerr(0, 103, 0);
     if (fill(f))
         return 1;
     return f->state == 2;
+}
+
+/* Turbo's eof of a text file: one that is not being read is error 104 */
+int p7_teof(p7file *f)
+{
+    if (PENDING)
+        return 1;
+    tpfollow(f);
+    if (f->mode == 3)
+        return p7_eof(f);
+    return fill(f) || f->state == 2;
+}
+
+/* Turbo's SeekEoln and SeekEof: eoln and eof past blanks and control
+   characters (all below EBCDIC's blank), and for SeekEof past line
+   ends */
+int p7_seln(p7file *f)
+{
+    while (!fill(f) && f->state == 1 && !f->eoln && CH(f) <= ' ')
+        f->state = 0;
+    return f->state != 1 || f->eoln;
+}
+
+int p7_seof(p7file *f)
+{
+    while (!fill(f) && f->state == 1 && CH(f) <= ' ')
+        f->state = 0;
+    return f->state != 1;
 }
 
 int p7_eoln(p7file *f)
@@ -2848,7 +2949,7 @@ int p7_eoln(p7file *f)
             return 1;       /* Turbo: true at the end of the file */
         p7_err(15, 0);
     }
-    return f->eoln;
+    return f->eoln != 0;
 }
 
 void p7_get(p7file *f)
@@ -2889,6 +2990,17 @@ int p7_rdc(p7file *f)
             return 26;      /* Turbo: ^Z at the end of the file */
         p7_err(15, 0);
     }
+    if (turbo && f->eoln) {
+        /* Turbo: a line end is a CR, then (unless it was one alone) an
+           LF, #13 and #10 as the program writes them */
+        if (f->eoln == 2)
+            f->state = 0;
+        else {
+            f->eoln = 0;
+            CH(f) = 10;
+        }
+        return 13;
+    }
     c = CH(f);
     f->state = 0;
     return c;
@@ -2916,7 +3028,7 @@ static int skipblanks(p7file *f)
 {
     if (fill(f))
         return 1;
-    while (f->state == 1 && CH(f) == ' ') {
+    while (f->state == 1 && (CH(f) == ' ' || (turbo && CH(f) < ' '))) {
         f->state = 0;
         if (fill(f))
             return 1;
@@ -2941,10 +3053,37 @@ static int isdig(int c)
     return c >= '0' && c <= '9';
 }
 
+/* Turbo's number: the characters up to a blank, a control character or
+   the end, taken whole and given to val; 0, or 1 when there is none */
+static int tptoken(p7file *f, tstr *t)
+{
+    int n = 0;
+    if (skipblanks(f))
+        return 1;
+    while (f->state == 1 && !f->eoln && CH(f) > ' ') {
+        if (n < 255)
+            t[++n] = CH(f);
+        f->state = 0;
+        if (fill(f))
+            return 1;
+    }
+    t[0] = (tstr)n;
+    return 0;
+}
+
 int p7_rdi(p7file *f)
 {
     int neg = 0, c, any = 0;
     unsigned v = 0;
+    if (turbo) {
+        tstr t[256];
+        if (tptoken(f, t))
+            return 0;
+        neg = p7_vali(t, &c);
+        if (c)
+            ioerr(17, 106, 0);
+        return neg;
+    }
     if (skipblanks(f))
         return 0;
     c = peekc(f);
@@ -2963,8 +3102,7 @@ int p7_rdi(p7file *f)
         f->state = 0;
         c = peekc(f);
     }
-    /* Turbo: a number must end at a blank or the line's end */
-    if (!any || (turbo && c != -1 && c != ' ')) {
+    if (!any) {
         ioerr(17, 106, 0);
         return 0;
     }
@@ -2981,6 +3119,16 @@ double p7_rdr(p7file *f)
     char dig[400];
     int nd = 0, c, intdigits = 0, neg = 0, e10 = 0, ex = 0, eneg = 0, any;
     unsigned int hi, lo;
+    if (turbo) {
+        tstr t[256];
+        double r;
+        if (tptoken(f, t))
+            return 0;
+        r = p7_valr(t, &c);
+        if (c)
+            ioerr(17, 106, 0);
+        return r;
+    }
     if (skipblanks(f))
         return 0;
     c = peekc(f);
