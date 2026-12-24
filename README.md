@@ -17,7 +17,7 @@ run-time are new here.
 finds an end point and use starts finding the bugs, the code is alpha.
 Programs that break it are welcome as issues.
 
-As of 2026-12-16 (TK5 Update 6):
+As of 2026-12-24 (TK5 Update 6):
 
 - **It compiles itself on MVS.**  `PASC370`, built by its host build,
   compiles its own 14,000 lines on MVS 3.8j, read from cards, and

@@ -5,9 +5,22 @@ for Linux, macOS and Windows, built and checked by CI on its own
 platform, and the MVS package, built by `make mvs` with its clock
 pinned so that the SHA256s in the notes reproduce.
 
-## Unreleased
+## 2026-12-24
 
-The front end at p7 39209f35: Turbo mode held closer to TP 5.5.
+Turbo mode held closer to TP 5.5, and two faults of S/370's own: a
+Turbo call with more than 4 KB of strings made for it did not assemble,
+and a second `dispose` of a variable spoiled the heap without a word.
+PASC370 is alpha.
+
+Some Turbo programs that compiled are now refused, as TP 5.5 refuses
+them: `f^`, `get` and `put`, `seek` of a text file, a unit used twice,
+a virtual method whose heading differs from the inherited one's, and a
+virtual constructor.  A Turbo text read a character at a time gives
+#13 and #10 at a line's end, where it gave a blank; and a program sees
+the names of the units its own `uses` lists, not of those they use.
+
+Built with mvslovers' cc370 at c562900 (1.6.4-dev) and libc370 2.29.2.
+The front end at p7 39209f35.
 
 - Turbo: a call with more than 4 KB of strings made for it, and an
   object whose link to its virtual methods lies as far in, assemble:
